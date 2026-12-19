@@ -273,6 +273,13 @@ class Orchestrator:
             if status == "failed":
                 audit(db, "run.failed", target=run.workflow_name, detail={"run_id": run_id, "error": error})
         bus.publish("run.finished", summary)
+        # Push AI results to IRIS + Shuffle after successful triage
+        if status == "completed":
+            try:
+                from .soar_bridge import on_run_finished
+                on_run_finished(run_id)
+            except Exception:
+                log.exception("soar_bridge hook failed for %s", run_id)
 
     # -- actions ------------------------------------------------------------
     def submit_execution(self, action_id: str, actor: str) -> None:

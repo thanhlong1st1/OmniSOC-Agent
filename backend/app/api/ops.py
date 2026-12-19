@@ -9,7 +9,7 @@ from ..audit import audit_user
 from ..catalog import ACTIONS
 from ..db import get_db, utcnow
 from ..events import bus
-from ..ingest import ingest
+from ..ingest import ingest, ingest_splunk_alerts
 from ..metrics import dashboard
 from ..models import Action, Alert, Case, Comment, Finding, Run, TimelineEvent, User
 from ..orchestrator import orchestrator
@@ -70,6 +70,21 @@ def ingest_wazuh(request: Request, payload: dict | list = Body(...), db: Session
             raise HTTPException(403, "missing permission: alerts:ingest")
     alerts = payload if isinstance(payload, list) else payload.get("alerts", [payload]) if isinstance(payload, dict) else []
     return ingest(alerts[:1000], source="webhook")
+
+
+@router.post("/ingest/splunk")
+def ingest_splunk(request: Request, payload: dict | list = Body(...), db: Session = Depends(get_db)):
+    """Ingest alerts from Splunk webhook action and forward to Shuffle SOAR."""
+    key = request.headers.get("x-autopilot-ingest-key", "") or request.query_params.get("key", "")
+    expected = get_section(db, "ingestion").get("ingest_key", "")
+    if not (key and expected and hmac.compare_digest(key, expected)):
+        principal = get_principal(request, db)
+        if "alerts:ingest" not in principal.permissions:
+            raise HTTPException(403, "missing permission: alerts:ingest")
+    alerts = payload if isinstance(payload, list) else [payload]
+    result = ingest_splunk_alerts(alerts[:1000], source="splunk")
+    # Shuffle/IRIS forwarding now handled by soar_bridge after AI triage completes
+    return result
 
 
 # -- cases -----------------------------------------------------------------------

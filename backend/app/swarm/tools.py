@@ -419,10 +419,36 @@ def build_platform_tools(ctx: RunContext) -> dict:
             db.flush()
             return _dump({"detection_id": d.id, "status": "proposed"})
 
+
+    @tool
+    def query_opencti(value: str, observable_type: str = "auto") -> str:
+        """Search OpenCTI threat intelligence platform for an observable.
+
+        Returns: score, labels, TLP marking, source, related threat actors, malware,
+        campaigns, attack patterns, and STIX indicators from OpenCTI (MITRE, CISA KEV,
+        AlienVault OTX, VirusTotal, ThreatFox, MalwareBazaar).
+
+        Args:
+            value: The observable value to search (IP, domain, hash, URL, email).
+            observable_type: One of: auto, ip, ipv4, ipv6, domain, url, hash, file, email.
+        """
+        from ..opencti_client import search_observable, search_indicator
+        obs = search_observable(value, observable_type)
+        if obs.get("error"):
+            return _dump({"error": obs["error"], "hint": "Check OpenCTI settings (url, token) in Settings > OpenCTI"})
+        ind = search_indicator(value)
+        combined = {
+            "observable": obs,
+            "indicators": ind.get("indicators", []) if not ind.get("error") else [],
+        }
+        if not obs.get("exact_match") and not obs.get("results") and not combined["indicators"]:
+            return _dump({"query": value, "found": False, "message": "No data for %r in OpenCTI" % value})
+        return _dump(combined)
+
     tools = [get_case, search_cases, create_case, update_case, add_entities, link_mitre, add_finding,
-             propose_action, list_actions, save_report, propose_detection]
+             propose_action, list_actions, save_report, propose_detection, query_opencti]
     return {t.tool_name: t for t in tools}
 
 
 PLATFORM_TOOL_NAMES = ["get_case", "search_cases", "create_case", "update_case", "add_entities", "link_mitre",
-                       "add_finding", "propose_action", "list_actions", "save_report", "propose_detection"]
+                       "add_finding", "propose_action", "list_actions", "save_report", "propose_detection", "query_opencti"]

@@ -1,5 +1,6 @@
 """Alert ingestion (webhook + MCP polling), deterministic case grouping and workflow triggering."""
 
+import hashlib
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -69,6 +70,147 @@ def normalize(raw: dict) -> dict:
         "dst_user": data.get("dstuser") or data.get("user") or (data.get("win", {}).get("eventdata", {}) or {}).get("targetUserName"),
         "mitre": mitre, "raw": raw,
     }
+
+
+
+# -- Splunk severity mapping (alert_category → rule_level) --
+_SPLUNK_SEVERITY = {
+    "critical": 15, "high": 12, "medium": 8, "low": 5, "informational": 3,
+}
+
+_SPLUNK_CATEGORY_SEVERITY = {
+    "credential_attack": "critical", "ad_attack": "critical", "c2": "critical",
+    "data_exfil": "critical", "malware_exploit": "critical", "threat_intel": "critical",
+    "lateral_movement": "high", "persistence": "high", "web_attack": "high",
+    "priv_esc": "high", "endpoint_anomaly": "high",
+    "recon": "medium", "email_security": "medium", "network_ids": "medium",
+    "compliance": "medium",
+}
+
+
+def normalize_splunk(raw: dict) -> dict:
+    """Normalize a Splunk webhook payload into internal Alert format."""
+    result = raw.get("result") or {}
+    search_name = raw.get("search_name", "Unknown Splunk Alert")
+    sid = raw.get("sid", "")
+
+    result_key = json.dumps(
+        {k: result.get(k, "") for k in sorted(result.keys()) if k != "_raw"},
+        sort_keys=True,
+    )
+    result_hash = hashlib.md5(result_key.encode()).hexdigest()[:12]
+    alert_id = f"splunk-{sid[-24:]}-{result_hash}" if sid else f"splunk-{result_hash}-{int(_parse_ts(result.get('_time', '')).timestamp())}"
+
+    sev_str = (
+        result.get("severity", "")
+        or result.get("urgency", "")
+        or result.get("alert_severity", "")
+    ).lower()
+    if not sev_str:
+        cat = result.get("alert_category", "").lower()
+        sev_str = _SPLUNK_CATEGORY_SEVERITY.get(cat, "medium")
+    level = _SPLUNK_SEVERITY.get(sev_str, 8)
+
+    mitre = []
+    technique = result.get("mitre_technique", "")
+    tactic = result.get("mitre_tactic", "")
+    if technique:
+        tid = technique if technique.startswith("T") else ""
+        mitre.append({"technique_id": tid, "name": technique, "tactic": tactic})
+
+    src_ip = (
+        result.get("src_ip") or result.get("src") or result.get("source_ip")
+        or result.get("clientip") or result.get("orig_host")
+    )
+    dst_ip = result.get("dest_ip") or result.get("dest") or result.get("dest_host")
+    user = (
+        result.get("user") or result.get("Account_Name")
+        or result.get("dest_user") or result.get("src_user")
+    )
+    host = result.get("host") or result.get("src_host") or result.get("ComputerName") or result.get("dest_host")
+    event_count = result.get("event_count") or result.get("count") or "1"
+
+    description = search_name
+
+    rule_id_num = abs(hash(search_name)) % 100000
+    groups = ["splunk"]
+    app = raw.get("app", "")
+    if app:
+        groups.append(app)
+    category = result.get("alert_category", "")
+    if category:
+        groups.append(category)
+
+    return {
+        "wazuh_id": alert_id,
+        "ts": _parse_ts(result.get("_time") or raw.get("trigger_time")),
+        "rule_id": f"SPL-{rule_id_num:05d}",
+        "rule_level": level,
+        "rule_description": description[:2000],
+        "rule_groups": groups,
+        "severity": level_to_severity(level),
+        "agent_id": None,
+        "agent_name": host,
+        "agent_ip": dst_ip,
+        "src_ip": src_ip,
+        "src_country": None,
+        "src_lat": None,
+        "src_lon": None,
+        "dst_user": user,
+        "mitre": mitre,
+        "raw": raw,
+    }
+
+
+def ingest_splunk_alerts(raws: list[dict], source: str = "splunk") -> dict:
+    """Ingest Splunk webhook payloads: normalize each, then feed to ingest()."""
+    normalized = []
+    for raw in raws:
+        if not isinstance(raw, dict):
+            continue
+        results = []
+        if "result" in raw:
+            results.append(raw)
+        elif "results" in raw and isinstance(raw["results"], list):
+            base = {k: v for k, v in raw.items() if k != "results"}
+            for r in raw["results"]:
+                entry = {**base, "result": r}
+                results.append(entry)
+        else:
+            results.append(raw)
+        for entry in results:
+            fields = normalize_splunk(entry)
+            fake_wazuh = {
+                "id": fields["wazuh_id"],
+                "timestamp": fields["ts"].isoformat(),
+                "rule": {
+                    "id": fields["rule_id"],
+                    "level": fields["rule_level"],
+                    "description": fields["rule_description"],
+                    "groups": fields["rule_groups"],
+                    "mitre": {
+                        "id": [m["technique_id"] for m in fields["mitre"]],
+                        "tactic": [m["tactic"] for m in fields["mitre"]],
+                        "technique": [m["name"] for m in fields["mitre"]],
+                    } if fields["mitre"] else {},
+                },
+                "agent": {
+                    "id": fields.get("agent_id"),
+                    "name": fields.get("agent_name"),
+                    "ip": fields.get("agent_ip"),
+                },
+                "data": {
+                    "srcip": fields.get("src_ip"),
+                    "dstuser": fields.get("dst_user"),
+                    "splunk": entry.get("result", {}),
+                },
+                "_source": "splunk",
+                "_search_name": entry.get("search_name", ""),
+                "_sid": entry.get("sid", ""),
+                "_app": entry.get("app", ""),
+            }
+            normalized.append(fake_wazuh)
+    return ingest(normalized, source=source)
 
 
 def _pick_workflow(db: Session, severity: str) -> Workflow | None:

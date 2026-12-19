@@ -12,6 +12,7 @@ SECRET_FIELDS = {
     "wazuh": {"api_key"},
     "model": {"api_key"},
     "notifications": {"slack_webhook_url"},
+    "opencti": {"token"},
     "observability": {"otlp_headers"},
     "ingestion": {"ingest_key"},
 }
@@ -81,6 +82,7 @@ def defaults() -> dict:
             "protected_targets": {"ips": ["127.0.0.1"], "hosts": ["dc-01", "wazuh-manager"], "users": ["root", "Administrator"], "agent_ids": ["000"]},
             "approval_expiry_minutes": 60, "require_two_person": False, "business_hours_only": False,
         },
+        "opencti": {"url": "http://10.0.60.12:8080", "token": "", "timeout_s": 15, "enabled": True},
         "setup": {"complete": cfg.demo_mode or bool(cfg.admin_password)},
     }
 
@@ -120,7 +122,7 @@ def mask(key: str, value: dict) -> dict:
     return out
 
 
-PUBLIC_SECTIONS = ["org", "wazuh", "model", "ingestion", "notifications", "observability", "swarm"]
+PUBLIC_SECTIONS = ["org", "wazuh", "opencti", "model", "ingestion", "notifications", "observability", "swarm"]
 
 
 def all_settings(db: Session, masked: bool = True) -> dict:

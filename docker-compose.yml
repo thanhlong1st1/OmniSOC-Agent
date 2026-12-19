@@ -18,6 +18,19 @@ services:
       - "${AUTOPILOT_BIND:-127.0.0.1}:${AUTOPILOT_PORT:-8480}:8080"
     volumes:
       - autopilot-data:/data
+      - ./backend/app/ingest.py:/app/backend/app/ingest.py:ro
+      - ./backend/app/api/ops.py:/app/backend/app/api/ops.py:ro
+      - ./backend/app/orchestrator.py:/app/backend/app/orchestrator.py:ro
+      - ./backend/app/soar_bridge.py:/app/backend/app/soar_bridge.py:ro
+      - ./backend/app/catalog.py:/app/backend/app/catalog.py:ro
+      - ./backend/app/policy.py:/app/backend/app/policy.py:ro
+      - ./backend/app/executor.py:/app/backend/app/executor.py:ro
+      - ./backend/app/roster.py:/app/backend/app/roster.py:ro
+      - ./backend/app/evals.py:/app/backend/app/evals.py:ro
+      - ./backend/app/opencti_client.py:/app/backend/app/opencti_client.py:ro
+      - ./backend/app/settings_store.py:/app/backend/app/settings_store.py:ro
+      - ./backend/app/swarm/tools.py:/app/backend/app/swarm/tools.py:ro
+      - ./backend/app/skills/opencti-enrichment:/app/backend/app/skills/opencti-enrichment:ro
     depends_on:
       postgres:
         condition: service_healthy
