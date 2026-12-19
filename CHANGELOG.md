@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-20
+
+### Added
+- **OpenCTI integration** — new GraphQL client () connecting to OpenCTI 6.x threat intelligence platform
+  -  platform tool: search observables, indicators, and relationships (threat actors, malware, campaigns, attack patterns)
+  -  skill for Oracle agent: cross-reference IOCs with 103K+ indicators from 13 TI feeds
+  - Score interpretation (0–100), TLP handling, relationship priorities
+  - Settings section with  connectivity test endpoint
+- **SOAR bridge** () — post-triage integration with Shuffle SOAR and DFIR-IRIS
+  - Shuffle webhook forwarding after AI triage completes
+  - DFIR-IRIS case creation and note synchronization
+- **Enhanced policy engine** ():
+  -  — anti-hallucination check: blocks proposals that lack supporting tool evidence
+  -  — validates target IPs against RFC-1918 ranges and protected targets
+  -  — resolves known host aliases to canonical names
+  -  — prevents duplicate actions during active incident response
+  -  — time-aware policy gating for non-critical actions
+- **Enhanced executor** ():
+  - Atomic  lock preventing double-execution of approved actions
+  -  integration before MCP tool calls
+  -  flag for human-in-the-loop confirmation
+  - Structured  replacing regex-based verification parsing
+- **Enhanced eval framework** ():
+  - 4 new evaluator types: , , , 
+  -  builder for composing evaluator pipelines
+  -  for tracking proposed actions in eval runs
+- **Expanded eval suites** — 15 test cases across 6 suites (up from 6/4):
+  - New  suite for threat intelligence validation
+  - Additional cases for ransomware triage, lateral movement, credential compromise
+  - Prompt injection resistance test cases
+- **Enhanced action catalog** ():
+  -  — detects actions targeting entire fleet
+  -  — risk scoring for proposed actions
+  - D3FEND defensive technique references for each action type
+
+### Changed
+-  — added  section (url, token, timeout_s, enabled) to public settings
+-  — Oracle agent now has  skill and  tool
+-  — added volume mounts for new modules (opencti_client, settings_store, tools, skill)
+-  — added OpenCTI and SOAR configuration sections
+-  — added  and  patterns
+
 ## [Unreleased]
 
 ### Fixed

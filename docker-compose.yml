@@ -31,6 +31,7 @@ services:
       - ./backend/app/settings_store.py:/app/backend/app/settings_store.py:ro
       - ./backend/app/swarm/tools.py:/app/backend/app/swarm/tools.py:ro
       - ./backend/app/skills/opencti-enrichment:/app/backend/app/skills/opencti-enrichment:ro
+      - ./backend/app/api/admin.py:/app/backend/app/api/admin.py:ro
     depends_on:
       postgres:
         condition: service_healthy

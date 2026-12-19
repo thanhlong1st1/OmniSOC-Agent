@@ -513,6 +513,7 @@ export interface Settings {
     group_window_min: number;
   };
   notifications: { slack_webhook_url: string; email_to: string; notify_on: string[] };
+  opencti: { url: string; token: string; timeout_s: number; enabled: boolean };
   observability: { otlp_endpoint: string; otlp_headers: string; prometheus_enabled: boolean; trace_retention_days: number };
   swarm: {
     max_handoffs: number;
@@ -549,6 +550,15 @@ export interface ModelTestResult {
   provider: string;
   model_id: string;
   sample: string;
+  error?: string;
+}
+
+export interface OpenCTITestResult {
+  ok: boolean;
+  latency_ms: number;
+  version: string;
+  indicators: number;
+  observables: number;
   error?: string;
 }
 

@@ -141,6 +141,36 @@ def test_notifications(_: Principal = Depends(require("settings:write")), db: Se
     return {"ok": ok, "error": err}
 
 
+@router.post("/settings/test/opencti")
+def test_opencti(body: dict | None = None, _: Principal | None = Depends(require_or_setup("settings:read")),
+                 db: Session = Depends(get_db)):
+    settings = get_section(db, "opencti")
+    for k, v in (body or {}).items():
+        if k in {"url", "token", "timeout_s", "enabled"} and not (isinstance(v, str) and v.startswith("••••")):
+            settings[k] = v
+    url = (settings.get("url") or "").rstrip("/")
+    token = settings.get("token") or ""
+    if not url:
+        return {"ok": False, "error": "No OpenCTI URL configured"}
+    if not token:
+        return {"ok": False, "error": "No OpenCTI token configured"}
+    import time
+    started = time.time()
+    try:
+        import httpx
+        resp = httpx.post(f"{url}/graphql", json={"query": "{ about { version } }"},
+                          headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                          timeout=float(settings.get("timeout_s", 15)))
+        resp.raise_for_status()
+        data = resp.json()
+        version = data.get("data", {}).get("about", {}).get("version", "unknown")
+        return {"ok": True, "latency_ms": int((time.time() - started) * 1000),
+                "version": version, "url": url}
+    except Exception as e:
+        return {"ok": False, "latency_ms": int((time.time() - started) * 1000),
+                "error": f"{type(e).__name__}: {str(e)[:400]}"}
+
+
 # -- system health & metrics -----------------------------------------------------------------
 @router.get("/system/health")
 def system_health(_: Principal = Depends(require("dashboard:read")), db: Session = Depends(get_db)):

@@ -82,7 +82,7 @@ def defaults() -> dict:
             "protected_targets": {"ips": ["127.0.0.1"], "hosts": ["dc-01", "wazuh-manager"], "users": ["root", "Administrator"], "agent_ids": ["000"]},
             "approval_expiry_minutes": 60, "require_two_person": False, "business_hours_only": False,
         },
-        "opencti": {"url": "http://10.0.60.12:8080", "token": "", "timeout_s": 15, "enabled": True},
+        "opencti": {"url": "", "token": "", "timeout_s": 15, "enabled": True},
         "setup": {"complete": cfg.demo_mode or bool(cfg.admin_password)},
     }
 

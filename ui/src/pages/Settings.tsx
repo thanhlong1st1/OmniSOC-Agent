@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Cpu, Loader2, Plug, Save, Send, Server } from "lucide-react";
+import { Cpu, Globe, Loader2, Plug, Save, Send, Server } from "lucide-react";
 import { useProviders, useSaveSettings, useSettings } from "@/api/hooks";
 import { api, errorMessage } from "@/api/client";
-import type { ModelTestResult, Settings as SettingsT, WazuhTestResult } from "@/api/types";
+import type { ModelTestResult, OpenCTITestResult, Settings as SettingsT, WazuhTestResult } from "@/api/types";
 import { Card, ErrorState, Field, PageHeader, Select, SkeletonRows, Spinner, Tabs, TagInput, Toggle } from "@/components/ui";
 import { ModelFields } from "./settings/ModelFields";
 import { ModelResult, WazuhResult } from "./Setup";
@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/cn";
 
-type Tab = "general" | "wazuh" | "models" | "ingestion" | "notifications" | "observability" | "swarm";
+type Tab = "general" | "wazuh" | "models" | "ingestion" | "notifications" | "opencti" | "observability" | "swarm";
 const TOOLSETS = ["alerts", "agents", "vulnerabilities", "analysis", "compliance", "system", "response", "web_search"];
 const NOTIFY = ["critical_case", "approval_needed", "action_failed", "action_executed", "run_failed"];
 
@@ -65,6 +65,7 @@ export default function Settings() {
             { value: "models", label: "Models" },
             { value: "ingestion", label: "Ingestion" },
             { value: "notifications", label: "Notifications" },
+            { value: "opencti", label: "OpenCTI" },
             { value: "observability", label: "Observability" },
             { value: "swarm", label: "Swarm limits" },
           ]}
@@ -120,6 +121,7 @@ export default function Settings() {
           </Section>
         )}
         {tab === "notifications" && <NotificationsTab s={s} set={set} editable={editable} />}
+        {tab === "opencti" && <OpenCTITab s={s} set={set} editable={editable} />}
         {tab === "observability" && (
           <Section title="Observability" desc="Strands emits OpenTelemetry spans for every agent, model call and tool call.">
             <Field label="OTLP endpoint" hint="e.g. http://otel-collector:4318. Leave empty to keep traces in the platform only.">
@@ -324,3 +326,68 @@ function NotificationsTab({ s, set, editable }: { s: SettingsT; set: SetFn; edit
   );
 }
 
+function OpenCTITab({ s, set, editable }: { s: SettingsT; set: SetFn; editable: boolean }) {
+  const [res, setRes] = useState<OpenCTITestResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const test = async () => {
+    setBusy(true);
+    setRes(null);
+    try {
+      setRes(await api.post<OpenCTITestResult>("/settings/test/opencti", s.opencti));
+    } catch (e) {
+      setRes({ ok: false, latency_ms: 0, version: "", indicators: 0, observables: 0, error: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="OpenCTI" desc="Threat intelligence platform. The Oracle agent queries OpenCTI to cross-reference IOCs with curated feeds (MITRE, CISA KEV, AlienVault OTX, VirusTotal, ThreatFox).">
+      <Toggle checked={s.opencti.enabled} disabled={!editable} onChange={(v) => set("opencti", { enabled: v })} label="Enable OpenCTI integration" />
+      <Field label="GraphQL URL" hint="OpenCTI base URL (e.g. http://opencti:8080). The /graphql path is appended automatically.">
+        <input className="input font-mono" disabled={!editable} value={s.opencti.url} onChange={(e) => set("opencti", { url: e.target.value })} placeholder="http://opencti:8080" />
+      </Field>
+      <Field label="API token" hint="Leave the masked value to keep the current token. Generate in OpenCTI under Settings > API access.">
+        <input className="input font-mono" type="password" disabled={!editable} value={s.opencti.token} onChange={(e) => set("opencti", { token: e.target.value })} />
+      </Field>
+      <Field label="Request timeout (seconds)">
+        <input className="input w-32" type="number" min={5} max={60} disabled={!editable} value={s.opencti.timeout_s} onChange={(e) => set("opencti", { timeout_s: Number(e.target.value) })} />
+      </Field>
+      <div>
+        <button className="btn-secondary" onClick={test} disabled={busy}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />} Test connection
+        </button>
+      </div>
+      {res && <OpenCTIResult r={res} />}
+    </Section>
+  );
+}
+
+function OpenCTIResult({ r }: { r: OpenCTITestResult }) {
+  return (
+    <div className={cn("rounded-lg border p-3 text-sm", r.ok ? "border-success/30 bg-success/5" : "border-danger/30 bg-danger/5")}>
+      <div className="flex items-center gap-2">
+        {r.ok ? (
+          <>
+            <Globe className="h-4 w-4 text-success" />
+            Connected in {r.latency_ms}ms
+            {r.version && <span className="chip">v{r.version}</span>}
+          </>
+        ) : (
+          <>
+            <Globe className="h-4 w-4 text-danger" />
+            Connection failed
+          </>
+        )}
+      </div>
+      {r.ok ? (
+        <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-3">
+          <span>{r.indicators.toLocaleString()} indicators</span>
+          <span>{r.observables.toLocaleString()} observables</span>
+          <span className="text-success">GraphQL OK</span>
+        </div>
+      ) : (
+        r.error && <p className="mt-1 text-xs text-danger">{r.error}</p>
+      )}
+    </div>
+  );
+}
