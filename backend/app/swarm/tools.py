@@ -15,7 +15,7 @@ from sqlalchemy import func, or_
 from strands import ToolContext, tool
 
 from ..audit import audit
-from ..catalog import ACTIONS_BY_TYPE
+from ..catalog import ACTIONS_BY_TYPE, action_risk
 from ..db import session_scope, utcnow
 from ..events import bus
 from ..models import Action, AgentDef, Alert, Case, DetectionProposal, Finding, Report, RunNote, TimelineEvent
@@ -331,7 +331,8 @@ def build_platform_tools(ctx: RunContext) -> dict:
             case = _resolve_case(db, case_id, ctx)
             agent_row = db.get(AgentDef, agent)
             decision = decide(db, type, target, params or {}, float(confidence),
-                              agent_row.autonomy_cap if agent_row else "recommend")
+                              agent_row.autonomy_cap if agent_row else "recommend",
+                              case_id=case.id if case else None)
             if not decision.allowed:
                 audit(db, "action.refused", actor_name=agent, actor_type="agent", target=f"{type}:{target}",
                       detail={"reason": decision.reason})
@@ -345,7 +346,7 @@ def build_platform_tools(ctx: RunContext) -> dict:
             policy = get_policy(db)
             auto = decision.mode == "autonomous"
             action = Action(case_id=case.id if case else None, run_id=ctx.run_id, type=type, target=str(target)[:300],
-                            params=params or {}, risk=spec["risk"], confidence=float(confidence),
+                            params=params or {}, risk=action_risk(type, params or {}), confidence=float(confidence),
                             rationale=rationale, proposed_by=agent, autonomy=decision.mode,
                             status="approved" if auto else "proposed", auto_approved=auto,
                             approved_by_name="OmniSOC policy" if auto else None,
