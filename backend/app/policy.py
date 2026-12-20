@@ -184,11 +184,17 @@ def decide(db: Session, action_type: str, target: str, params: dict, confidence:
             return Decision(False, reasons=[refuse])
 
     rule_level = rule.get("autonomy", "inherit")
-    mode = LEVEL_TO_MODE.get(level, "manual") if rule_level == "inherit" else rule_level
+    platform_mode = LEVEL_TO_MODE.get(level, "manual")
+    mode = platform_mode if rule_level == "inherit" else rule_level
     if mode not in MODE_RANK:
         mode = "manual"
-    cap_mode = LEVEL_TO_MODE.get(agent_cap, "manual") if agent_cap != "observe" else "manual"
     reasons: list[str] = []
+    # Action rule can't exceed platform level
+    if MODE_RANK[mode] > MODE_RANK[platform_mode]:
+        mode = platform_mode
+        reasons.append(f"capped by platform level '{level}'")
+    # Agent tier can't exceed resolved mode
+    cap_mode = LEVEL_TO_MODE.get(agent_cap, "manual") if agent_cap != "observe" else "manual"
     if MODE_RANK[cap_mode] < MODE_RANK[mode]:
         mode = cap_mode
         reasons.append(f"agent autonomy capped at '{agent_cap}'")
