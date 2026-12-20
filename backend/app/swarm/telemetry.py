@@ -249,4 +249,5 @@ class ApprovalGate(HookProvider):
 
 
 _PLATFORM = {"get_case", "search_cases", "create_case", "update_case", "add_entities", "link_mitre", "add_finding",
-             "propose_action", "list_actions", "save_report", "propose_detection", "skills"}
+             "propose_action", "list_actions", "save_report", "propose_detection", "skills",
+             "write_note", "read_notes", "backtest_detection", "search_similar_cases"}

@@ -1,7 +1,7 @@
 ---
 name: detection-engineering
 description: Design, backtest and tune detections as code — ADS-documented Sigma or Wazuh rules with ATT&CK coverage — and submit them via propose_detection for human review; use for detection gaps, recurring false positives or new TTPs from hunts and incidents.
-allowed-tools: get_case get_wazuh_alerts search_security_events get_alerts_aggregated analyze_alert_patterns get_wazuh_rules_summary propose_detection add_finding save_report
+allowed-tools: get_case get_wazuh_alerts search_security_events get_alerts_aggregated analyze_alert_patterns get_wazuh_rules_summary propose_detection add_finding save_report backtest_detection
 metadata:
   category: detection
   display_name: Detection Engineering
@@ -76,12 +76,16 @@ Wazuh mapping notes:
 
 ## Backtesting
 
-1. Express the logic as a search over history: `search_security_events` /
-   `get_wazuh_alerts` (30 days where possible).
-2. Report: expected fire count per day, top triggering hosts/users, how many hits map to
+1. After proposing a detection with `propose_detection`, run `backtest_detection(detection_id, days=30)`
+   to automatically validate it against historical alerts and calculate the FP rate.
+2. The tool updates the detection's status to `validated` (FP rate < 15%) or `needs_tuning`
+   (FP rate >= 15%), and records `tp_count`, `fp_count`, `fp_rate`, and `backtest_summary`.
+3. For manual analysis, also use `search_security_events` / `get_wazuh_alerts` to review
+   specific matches and understand triggering patterns.
+4. Report: expected fire count per day, top triggering hosts/users, how many hits map to
    known incidents (true positives) vs. benign.
-3. Target: < 5 alerts/day per rule unless it is a high-fidelity critical rule; FP rate
-   estimate stated explicitly.
+5. Target: < 5 alerts/day per rule unless it is a high-fidelity critical rule; FP rate
+   estimate stated explicitly (< 15% to pass automated validation).
 
 ## FP tuning
 

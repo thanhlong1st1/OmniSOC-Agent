@@ -18,7 +18,7 @@ from ..audit import audit
 from ..catalog import ACTIONS_BY_TYPE
 from ..db import session_scope, utcnow
 from ..events import bus
-from ..models import Action, AgentDef, Alert, Case, DetectionProposal, Finding, Report, TimelineEvent
+from ..models import Action, AgentDef, Alert, Case, DetectionProposal, Finding, Report, RunNote, TimelineEvent
 from ..policy import decide, get_policy
 from ..serializers import action_out, case_number, case_out, iso
 
@@ -299,6 +299,12 @@ def build_platform_tools(ctx: RunContext) -> dict:
                 db.add(TimelineEvent(case_id=case.id, kind="agent", actor=agent, text=f"Finding: {title}"))
                 db.flush()
                 _publish_case(db, case)
+            try:
+                from ..embeddings import embed_case
+                if case:
+                    embed_case(db, case.id)
+            except Exception:
+                pass
             return _dump({"finding_id": f.id, "case_id": case_number(case.number) if case else None})
 
     @tool(context=True)
@@ -445,10 +451,144 @@ def build_platform_tools(ctx: RunContext) -> dict:
             return _dump({"query": value, "found": False, "message": "No data for %r in OpenCTI" % value})
         return _dump(combined)
 
+    @tool(context=True)
+    def write_note(key: str, body: str, tool_context: ToolContext) -> str:
+        """Write a structured note to the shared workspace for this run.
+        Other agents in the same run can read it via read_notes.
+        Use for intermediate analysis, IOC lists, timeline drafts, containment plans.
+
+        Args:
+            key: Short label (e.g. "ioc-summary", "timeline", "containment-plan"). Overwrites if same key exists.
+            body: Note content (markdown supported, max 20000 chars).
+        """
+        agent = _agent(tool_context)
+        if ctx.dry_run:
+            return _dump({"dry_run": True, "key": key})
+        with session_scope() as db:
+            existing = db.query(RunNote).filter_by(run_id=ctx.run_id, key=key[:120]).first()
+            if existing:
+                existing.body = body[:20000]
+                existing.agent = agent
+            else:
+                db.add(RunNote(run_id=ctx.run_id, case_id=ctx.case_id,
+                               key=key[:120], agent=agent, body=body[:20000]))
+            db.flush()
+        return _dump({"key": key, "written_by": agent, "length": len(body)})
+
+    @tool
+    def read_notes(key: str = "") -> str:
+        """Read notes from the shared workspace for this run.
+        Without a key, returns all note keys and previews.
+        With a key, returns that note's full content.
+
+        Args:
+            key: Specific note key to read. Leave empty to list all notes.
+        """
+        with session_scope() as db:
+            if key:
+                note = db.query(RunNote).filter_by(run_id=ctx.run_id, key=key).first()
+                if not note:
+                    return _dump({"error": f"No note with key '{key}'"})
+                return _dump({"key": note.key, "agent": note.agent, "body": note.body,
+                              "created_at": iso(note.created_at)})
+            notes = db.query(RunNote).filter_by(run_id=ctx.run_id).order_by(RunNote.created_at).all()
+            return _dump([{"key": n.key, "agent": n.agent, "preview": n.body[:300],
+                          "created_at": iso(n.created_at)} for n in notes])
+
+
+    @tool
+    def backtest_detection(detection_id: str, days: int = 30) -> str:
+        """Backtest a proposed detection rule against historical alerts.
+        Queries the last N days of alerts matching the rule's referenced
+        rule IDs and calculates false positive rate.
+
+        Args:
+            detection_id: The detection proposal ID to backtest.
+            days: Number of days to look back (1-90, default 30).
+        """
+        import re as _re
+        days = max(1, min(90, days))
+        with session_scope() as db:
+            det = db.get(DetectionProposal, detection_id)
+            if not det:
+                return _dump({"error": "Detection not found"})
+            since = utcnow() - timedelta(days=days)
+            rule_ids = _re.findall(r'<if_sid>(\d+)</if_sid>', det.rule_body)
+            rule_ids += _re.findall(r'<if_matched_sid>(\d+)</if_matched_sid>', det.rule_body)
+            match_kw = _re.findall(r'<match>([^<]+)</match>', det.rule_body)
+            alerts_q = db.query(Alert).filter(Alert.ts >= since)
+            if rule_ids:
+                alerts_q = alerts_q.filter(Alert.rule_id.in_(rule_ids))
+            elif match_kw:
+                conditions = [Alert.rule_description.ilike(f"%{kw.strip()}%") for kw in match_kw]
+                alerts_q = alerts_q.filter(or_(*conditions))
+            else:
+                return _dump({"detection_id": det.id, "error": "Cannot extract matching criteria from rule body",
+                              "hint": "Rule must contain <if_sid>, <if_matched_sid>, or <match> elements"})
+            total = alerts_q.count()
+            fp_case_ids = [c.id for c in db.query(Case.id).filter(Case.status == "false_positive").all()]
+            with_case = alerts_q.filter(Alert.case_id.is_not(None)).count()
+            fp_linked = 0
+            if fp_case_ids:
+                fp_linked = alerts_q.filter(Alert.case_id.in_(fp_case_ids)).count()
+            tp_estimate = with_case - fp_linked
+            fp_estimate = total - tp_estimate
+            fp_rate = fp_estimate / total if total > 0 else 0.0
+            det.tp_count = tp_estimate
+            det.fp_count = fp_estimate
+            det.fp_rate = round(fp_rate, 4)
+            det.backtest_days = days
+            det.tested_at = utcnow()
+            if total > 0 and fp_rate < 0.15:
+                det.status = "validated"
+                det.backtest_summary = f"Backtest passed: {fp_rate:.1%} FP rate over {days}d ({tp_estimate} TP, {fp_estimate} FP)"
+            elif total > 0:
+                det.status = "needs_tuning"
+                det.backtest_summary = f"High FP rate: {fp_rate:.1%} over {days}d — tuning needed ({tp_estimate} TP, {fp_estimate} FP)"
+            else:
+                det.backtest_summary = f"No matching alerts in {days}-day window"
+            db.flush()
+            samples = alerts_q.order_by(Alert.ts.desc()).limit(10).all()
+            return _dump({
+                "detection_id": det.id, "title": det.title,
+                "backtest": {"days": days, "total_matches": total, "tp_estimate": tp_estimate,
+                             "fp_estimate": fp_estimate, "fp_rate": round(fp_rate, 4), "status": det.status,
+                             "summary": det.backtest_summary},
+                "sample_alerts": [{"rule_id": a.rule_id, "description": a.rule_description,
+                                   "agent_name": a.agent_name, "src_ip": a.src_ip,
+                                   "case_id": a.case_id, "ts": iso(a.ts)} for a in samples]
+            })
+
+
+    @tool
+    def search_similar_cases(query: str, limit: int = 5) -> str:
+        """Search past incidents by semantic similarity. Use early in triage
+        to find similar historical cases whose findings and containment actions
+        can inform your analysis.
+
+        Args:
+            query: Describe the incident (e.g. "SSH brute force from Eastern European IP targeting web servers").
+            limit: Max results (1-10, default 5).
+        """
+        try:
+            from ..embeddings import search_similar
+            with session_scope() as db:
+                results = search_similar(db, query, min(10, max(1, limit)),
+                                        exclude_case_id=ctx.case_id)
+                if not results:
+                    return _dump({"results": [], "note": "No similar past cases found. RAG index may be empty."})
+                return _dump({"results": results, "count": len(results)})
+        except ImportError:
+            return _dump({"error": "RAG not available — sentence-transformers not installed"})
+        except Exception as e:
+            return _dump({"error": f"RAG search failed: {type(e).__name__}: {e}"})
+
     tools = [get_case, search_cases, create_case, update_case, add_entities, link_mitre, add_finding,
-             propose_action, list_actions, save_report, propose_detection, query_opencti]
+             propose_action, list_actions, save_report, propose_detection, query_opencti, write_note, read_notes,
+             backtest_detection, search_similar_cases]
     return {t.tool_name: t for t in tools}
 
 
 PLATFORM_TOOL_NAMES = ["get_case", "search_cases", "create_case", "update_case", "add_entities", "link_mitre",
-                       "add_finding", "propose_action", "list_actions", "save_report", "propose_detection", "query_opencti"]
+                       "add_finding", "propose_action", "list_actions", "save_report", "propose_detection", "query_opencti",
+                       "write_note", "read_notes", "backtest_detection", "search_similar_cases"]

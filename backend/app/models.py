@@ -7,6 +7,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
 
+try:
+    from pgvector.sqlalchemy import Vector
+except ImportError:
+    Vector = None
+
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:16]}"
@@ -256,6 +261,17 @@ class Span(Base):
 Index("ix_spans_agent_started", Span.agent_id, Span.started_at)
 
 
+class RunNote(Base):
+    __tablename__ = "run_notes"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("note"))
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    case_id: Mapped[Optional[str]] = mapped_column(String(40), index=True)
+    key: Mapped[str] = mapped_column(String(120))
+    agent: Mapped[str] = mapped_column(String(64))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("aud"))
@@ -290,6 +306,24 @@ class DetectionProposal(Base):
     mitre: Mapped[list] = mapped_column(default=list)
     agent: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="proposed")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    type: Mapped[str] = mapped_column(String(16), default="detection")
+    fp_rate: Mapped[Optional[float]] = mapped_column(default=None)
+    tp_count: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    fp_count: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    backtest_days: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    tested_at: Mapped[Optional[datetime]] = mapped_column(default=None)
+    backtest_summary: Mapped[str] = mapped_column(Text, default="")
+
+
+class CaseEmbedding(Base):
+    __tablename__ = "case_embeddings"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("emb"))
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    source_type: Mapped[str] = mapped_column(String(16))
+    source_id: Mapped[str] = mapped_column(String(40), index=True)
+    text_hash: Mapped[str] = mapped_column(String(64), index=True)
+    embedding = mapped_column(Vector(384)) if Vector else mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

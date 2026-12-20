@@ -8,7 +8,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .db import utcnow
-from .models import Action, AgentDef, Alert, Case, Run, Span
+from .models import Action, AgentDef, Alert, Case, Finding, Run, Span
+from .settings_store import get_section
 
 RANGES = {"24h": (timedelta(hours=24), timedelta(hours=1), 24), "7d": (timedelta(days=7), timedelta(days=1), 7),
           "30d": (timedelta(days=30), timedelta(days=1), 30)}
@@ -35,6 +36,11 @@ def _delta(cur: float, prev: float) -> float:
     if not prev:
         return 0.0 if not cur else 100.0
     return round((cur - prev) / prev * 100, 1)
+
+
+def _prices(db: Session) -> tuple[float, float]:
+    m = get_section(db, "model")
+    return float(m.get("price_in_per_mtok", 3.0)), float(m.get("price_out_per_mtok", 15.0))
 
 
 def dashboard(db: Session, rng: str = "24h") -> dict:
@@ -122,6 +128,7 @@ def dashboard(db: Session, rng: str = "24h") -> dict:
 
 def agent_health(db: Session, running_agents: set[str] | None = None) -> dict[str, dict]:
     since = utcnow() - timedelta(hours=24)
+    pin, pout = _prices(db)
     rows = db.query(Span.agent_id, Span.kind, Span.status, Span.duration_ms, Span.tokens_in, Span.tokens_out,
                     Span.started_at, Span.error).filter(Span.started_at >= since, Span.agent_id.is_not(None)).all()
     per: dict[str, dict] = defaultdict(lambda: {"runs": 0, "errors": 0, "lat": [], "tokens": 0, "tin": 0, "tout": 0,
@@ -154,7 +161,7 @@ def agent_health(db: Session, running_agents: set[str] | None = None) -> dict[st
         out[agent] = {"status": status, "score": score, "runs_24h": p["runs"], "error_rate": err_rate,
                       "avg_latency_ms": int(sum(lat) / len(lat)), "p95_latency_ms": p95,
                       "tokens_24h": p["tin"] + p["tout"],
-                      "cost_24h_usd": round(p["tin"] / 1e6 * 3 + p["tout"] / 1e6 * 15, 3),
+                      "cost_24h_usd": round(p["tin"] / 1e6 * pin + p["tout"] / 1e6 * pout, 3),
                       "last_run_at": p["last"].isoformat() if p["last"] else None, "last_error": p["last_error"],
                       "_status": "running" if running else ("error" if status == "down" else "idle")}
     return out
@@ -189,6 +196,7 @@ def timeseries(db: Session, metric: str, rng: str, agent_id: str | None = None) 
     q = db.query(Span).filter(Span.started_at >= start)
     if agent_id:
         q = q.filter(Span.agent_id == agent_id)
+    pin, pout = _prices(db)
     totals = {b: 0.0 for b in buckets}
     counts = {b: 0 for b in buckets}
     by_agent: dict[str, dict] = defaultdict(lambda: {b: 0.0 for b in buckets})
@@ -205,7 +213,7 @@ def timeseries(db: Session, metric: str, rng: str, agent_id: str | None = None) 
         elif metric == "errors" and s.status == "error":
             v = 1
         elif metric == "cost":
-            v = (s.tokens_in or 0) / 1e6 * 3 + (s.tokens_out or 0) / 1e6 * 15
+            v = (s.tokens_in or 0) / 1e6 * pin + (s.tokens_out or 0) / 1e6 * pout
         elif metric == "tool_calls" and s.kind in {"tool", "handoff"}:
             v = 1
         else:
@@ -219,6 +227,74 @@ def timeseries(db: Session, metric: str, rng: str, agent_id: str | None = None) 
     return {"metric": metric, "points": [{"ts": b.isoformat(), "value": round(totals[b], 4)} for b in buckets],
             "by_agent": [{"agent_id": a, "points": [{"ts": b.isoformat(), "value": round(v[b], 4)} for b in buckets]}
                          for a, v in by_agent.items()]}
+
+
+def cost_analytics(db: Session, rng: str = "30d") -> dict:
+    """Cost breakdown by day, by model, by agent."""
+    span, step, n = RANGES.get(rng, RANGES["30d"])
+    since = utcnow() - span
+    pin, pout = _prices(db)
+
+    # Daily costs from Run table
+    rows = db.query(
+        func.date_trunc("day", Run.started_at).label("day"),
+        func.sum(Run.tokens_in), func.sum(Run.tokens_out), func.sum(Run.cost_usd), func.count(Run.id)
+    ).filter(Run.started_at >= since).group_by("day").order_by("day").all()
+    daily = [{"day": d.isoformat()[:10] if d else None, "tokens_in": int(tin or 0), "tokens_out": int(tout or 0),
+              "cost_usd": round(float(cost or 0), 4), "runs": int(cnt)} for d, tin, tout, cost, cnt in rows]
+
+    # Cumulative totals
+    total_tin = sum(d["tokens_in"] for d in daily)
+    total_tout = sum(d["tokens_out"] for d in daily)
+    total_cost = sum(d["cost_usd"] for d in daily)
+    total_runs = sum(d["runs"] for d in daily)
+
+    # By agent
+    agent_rows = db.query(
+        Span.agent_id, func.sum(Span.tokens_in), func.sum(Span.tokens_out), func.count(Span.id)
+    ).filter(Span.started_at >= since, Span.agent_id.is_not(None), Span.kind == "agent"
+    ).group_by(Span.agent_id).order_by(func.sum(Span.tokens_in).desc()).all()
+    by_agent = [{"agent_id": a, "tokens_in": int(tin or 0), "tokens_out": int(tout or 0),
+                 "cost_usd": round((tin or 0) / 1e6 * pin + (tout or 0) / 1e6 * pout, 4),
+                 "invocations": int(cnt)} for a, tin, tout, cnt in agent_rows]
+
+    return {"range": rng, "daily": daily, "cumulative": {"tokens_in": total_tin, "tokens_out": total_tout,
+            "cost_usd": round(total_cost, 4), "runs": total_runs},
+            "by_agent": by_agent, "pricing": {"price_in_per_mtok": pin, "price_out_per_mtok": pout}}
+
+
+def soc_time_metrics(db: Session, rng: str = "30d") -> dict:
+    """MTTA, MTTC, MTTR with median and p90."""
+    span_td = RANGES.get(rng, RANGES["30d"])[0]
+    since = utcnow() - span_td
+    cases = db.query(Case).filter(Case.created_at >= since).all()
+    if not cases:
+        return {"range": rng, "cases_analyzed": 0, "mtta": None, "mttc": None, "mttr": None}
+
+    def _stats(vals: list[float]) -> dict | None:
+        if not vals:
+            return None
+        s = sorted(vals)
+        n = len(s)
+        return {"median_min": round(s[n // 2], 1), "p90_min": round(s[min(n - 1, int(n * 0.9))], 1),
+                "mean_min": round(sum(s) / n, 1), "count": n}
+
+    mtta_vals, mttc_vals, mttr_vals = [], [], []
+    for c in cases:
+        first_finding = db.query(func.min(Finding.created_at)).filter(Finding.case_id == c.id).scalar()
+        if first_finding:
+            mtta_vals.append((first_finding - c.created_at).total_seconds() / 60)
+        first_containment = db.query(func.min(Action.executed_at)).filter(
+            Action.case_id == c.id, Action.status.in_(["executed", "verified"]),
+            Action.type.in_(["isolate_host", "block_ip", "firewall_drop", "host_deny", "disable_user"])
+        ).scalar()
+        if first_containment:
+            mttc_vals.append((first_containment - c.created_at).total_seconds() / 60)
+        if c.resolved_at:
+            mttr_vals.append((c.resolved_at - c.created_at).total_seconds() / 60)
+
+    return {"range": rng, "cases_analyzed": len(cases), "mtta": _stats(mtta_vals),
+            "mttc": _stats(mttc_vals), "mttr": _stats(mttr_vals)}
 
 
 def prometheus(db: Session) -> str:

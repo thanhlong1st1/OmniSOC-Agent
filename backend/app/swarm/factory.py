@@ -337,7 +337,7 @@ SKILL_ALLOWLIST = {
         "prompt-injection-defense", "wazuh-mcp-querying",
         "wazuh-rules-and-decoders", "wazuh-fim-investigation",
         "wazuh-windows-sysmon", "wazuh-malware-detection", "wazuh-cloud-container",
-        "ir-playbook-bruteforce",
+        "ir-playbook-bruteforce", "email-phishing-analysis",
     },
     "L2": {
         "alert-triage", "severity-scoring", "alert-correlation", "mitre-attack-mapping",
@@ -349,6 +349,7 @@ SKILL_ALLOWLIST = {
         "ir-playbook-bruteforce", "ir-playbook-lateral-movement",
         "ir-playbook-privilege-escalation", "ir-playbook-ransomware",
         "ir-playbook-suspicious-powershell", "ir-playbook-data-exfiltration",
+        "email-phishing-analysis", "wazuh-decoder-engineering",
     },
     "L3": {
         "response-planning", "containment-playbooks", "action-verification",
@@ -357,7 +358,7 @@ SKILL_ALLOWLIST = {
         "ir-playbook-bruteforce", "ir-playbook-lateral-movement",
         "ir-playbook-privilege-escalation", "ir-playbook-ransomware",
         "ir-playbook-suspicious-powershell", "ir-playbook-data-exfiltration",
-        "ir-playbook-vulnerability-spike",
+        "ir-playbook-vulnerability-spike", "wazuh-decoder-engineering",
     },
 }
 
@@ -389,6 +390,10 @@ SKILL_ROUTING = {
     "credential_access": ["ir-playbook-bruteforce", "ioc-enrichment"],
     "defense_evasion": ["mitre-attack-mapping", "host-forensics"],
     "data_exfiltration": ["ir-playbook-data-exfiltration"],
+    "email_security": ["email-phishing-analysis", "ioc-enrichment"],
+    "phishing": ["email-phishing-analysis", "ioc-enrichment"],
+    "decoder": ["wazuh-decoder-engineering", "wazuh-rules-and-decoders"],
+    "log_parsing": ["wazuh-decoder-engineering"],
 }
 
 

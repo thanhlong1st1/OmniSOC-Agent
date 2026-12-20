@@ -32,6 +32,10 @@ services:
       - ./backend/app/swarm/tools.py:/app/backend/app/swarm/tools.py:ro
       - ./backend/app/skills/opencti-enrichment:/app/backend/app/skills/opencti-enrichment:ro
       - ./backend/app/api/admin.py:/app/backend/app/api/admin.py:ro
+      - ./backend/app/skills/email-phishing-analysis:/app/backend/app/skills/email-phishing-analysis:ro
+      - ./backend/app/skills/wazuh-decoder-engineering:/app/backend/app/skills/wazuh-decoder-engineering:ro
+      - ./backend/app/skills/attack-simulation:/app/backend/app/skills/attack-simulation:ro
+      - ./backend/app/embeddings.py:/app/backend/app/embeddings.py:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -40,7 +44,7 @@ services:
         limits: {cpus: "2.0", memory: 2g}
 
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_DB: autopilot

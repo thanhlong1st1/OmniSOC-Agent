@@ -15,6 +15,8 @@ SECRET_FIELDS = {
     "opencti": {"token"},
     "observability": {"otlp_headers"},
     "ingestion": {"ingest_key"},
+    "artex": {"api_key"},
+    "model_fallback": {"_chain_keys"},
 }
 
 PROVIDERS = [
@@ -83,6 +85,18 @@ def defaults() -> dict:
             "approval_expiry_minutes": 60, "require_two_person": False, "business_hours_only": False,
         },
         "opencti": {"url": "", "token": "", "timeout_s": 15, "enabled": True},
+        "artex": {"url": "", "api_key": "", "enabled": False, "verify_tls": True, "timeout_s": 60},
+        "rag": {"enabled": True, "embedding_model": "local", "similarity_threshold": 0.6, "max_results": 5},
+        "model_fallback": {
+            "enabled": False,
+            "chain": [
+                {"provider": "", "model_id": "", "api_key": "", "base_url": "", "region": "", "priority": 1},
+                {"provider": "", "model_id": "", "api_key": "", "base_url": "", "region": "", "priority": 2},
+                {"provider": "", "model_id": "", "api_key": "", "base_url": "", "region": "", "priority": 3},
+            ],
+            "fallback_on": ["rate_limit", "timeout", "server_error"],
+            "retry_after_seconds": 60,
+        },
         "setup": {"complete": cfg.demo_mode or bool(cfg.admin_password)},
     }
 
@@ -119,10 +133,13 @@ def mask(key: str, value: dict) -> dict:
         v = out.get(field)
         if v:
             out[field] = "••••" + str(v)[-4:]
+    if key == "model_fallback" and "chain" in out:
+        out["chain"] = [{**m, "api_key": "••••" + str(m.get("api_key", ""))[-4:]
+                         if m.get("api_key") else ""} for m in out.get("chain", [])]
     return out
 
 
-PUBLIC_SECTIONS = ["org", "wazuh", "opencti", "model", "ingestion", "notifications", "observability", "swarm"]
+PUBLIC_SECTIONS = ["org", "wazuh", "opencti", "model", "ingestion", "notifications", "observability", "swarm", "artex", "rag", "model_fallback"]
 
 
 def all_settings(db: Session, masked: bool = True) -> dict:

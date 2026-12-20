@@ -4,6 +4,7 @@ import logging
 import random
 from datetime import timedelta
 
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from .catalog import ACTIONS_BY_TYPE, DEFAULT_ACTION_RULES
@@ -18,8 +19,35 @@ from .settings_store import get_section, set_section
 log = logging.getLogger(__name__)
 
 
+def _ensure_columns() -> None:
+    """Add columns that create_all won't add to existing tables."""
+    insp = inspect(engine)
+    migrations = [
+        ("detections", "type", "VARCHAR(16) DEFAULT 'detection'"),
+        ("detections", "fp_rate", "FLOAT"),
+        ("detections", "tp_count", "INTEGER"),
+        ("detections", "fp_count", "INTEGER"),
+        ("detections", "backtest_days", "INTEGER"),
+        ("detections", "tested_at", "TIMESTAMP"),
+        ("detections", "backtest_summary", "TEXT DEFAULT ''"),
+    ]
+    with engine.begin() as conn:
+        for table, column, col_type in migrations:
+            if table in insp.get_table_names():
+                existing = [c["name"] for c in insp.get_columns(table)]
+                if column not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
+                    log.info("added column %s.%s", table, column)
+
+
 def init_db() -> None:
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    except Exception:
+        log.warning("Could not create pgvector extension — RAG will be unavailable")
     Base.metadata.create_all(engine)
+    _ensure_columns()
     with session_scope() as db:
         _sync_roster(db)
         _seed_policy(db)

@@ -1,8 +1,8 @@
 """Built-in swarm roster, workflows and eval suites (seeded into the database)."""
 
 # Platform tools every agent may use, plus per-role additions.
-CASE_READ = ["get_case", "search_cases", "list_actions"]
-CASE_WRITE = ["update_case", "add_entities", "link_mitre", "add_finding"]
+CASE_READ = ["get_case", "search_cases", "list_actions", "search_similar_cases"]
+CASE_WRITE = ["update_case", "add_entities", "link_mitre", "add_finding", "write_note", "read_notes"]
 # Read-only verification tools: current endpoint state (already blocked? still running?)
 CHECKS = ["wazuh_check_blocked_ip", "wazuh_check_agent_isolation", "wazuh_check_process", "wazuh_check_user_status",
           "wazuh_check_file_quarantine"]
@@ -73,7 +73,7 @@ AGENTS = [
         "persona": "CTI analyst. Grades sources, uses estimative language, never over-attributes.",
         "description": "Enriches indicators, grades reliability and attributes activity to known actors where justified.",
         "responsibilities": ["IOC enrichment", "Source grading (Admiralty)", "Actor attribution with confidence"],
-        "skills": ["ioc-enrichment", "threat-actor-attribution", "opencti-enrichment", "prompt-injection-defense", "wazuh-mcp-querying", "wazuh-malware-detection"],
+        "skills": ["ioc-enrichment", "threat-actor-attribution", "opencti-enrichment", "prompt-injection-defense", "wazuh-mcp-querying", "wazuh-malware-detection", "email-phishing-analysis"],
         "standards": ["mitre-attack", "nist-csf-2"],
         "tools": CASE_READ + CASE_WRITE + ["check_ioc_reputation", "analyze_security_threat", "search_external_context",
                                            "get_wazuh_alerts", "search_security_events", "get_top_security_threats", "query_opencti"],
@@ -140,11 +140,11 @@ AGENTS = [
         "persona": "Detection-as-Code engineer. Every rule has a hypothesis, a test and a false-positive budget.",
         "description": "Turns incidents and hunts into Sigma/Wazuh rule proposals with backtesting notes.",
         "responsibilities": ["Author detections (ADS)", "Backtest against history", "Tune false positives"],
-        "skills": ["detection-engineering", "mitre-attack-mapping", "prompt-injection-defense", "wazuh-mcp-querying", "wazuh-rules-and-decoders", "wazuh-windows-sysmon"],
+        "skills": ["detection-engineering", "mitre-attack-mapping", "prompt-injection-defense", "wazuh-mcp-querying", "wazuh-rules-and-decoders", "wazuh-windows-sysmon", "wazuh-decoder-engineering"],
         "standards": ["sigma", "mitre-attack", "nist-csf-2"],
-        "tools": CASE_READ + ["add_finding", "link_mitre", "save_report", "propose_detection", "get_wazuh_alerts",
-                              "get_wazuh_rules_summary", "analyze_alert_patterns", "search_security_events",
-                              "get_alerts_aggregated"],
+        "tools": CASE_READ + ["add_finding", "link_mitre", "save_report", "propose_detection", "backtest_detection",
+                              "get_wazuh_alerts", "get_wazuh_rules_summary", "analyze_alert_patterns",
+                              "search_security_events", "get_alerts_aggregated"],
         "handoffs": ["reporting"],
     },
     {
@@ -171,7 +171,7 @@ AGENTS = [
         "responsibilities": ["Agent fleet connectivity and version drift", "Manager / cluster health and error logs",
                              "Ingestion gaps: queue flooding, dropped events, silent log sources",
                              "Rule and decoder load issues"],
-        "skills": ["wazuh-platform-health", "wazuh-mcp-querying", "wazuh-rules-and-decoders", "prompt-injection-defense"],
+        "skills": ["wazuh-platform-health", "wazuh-mcp-querying", "wazuh-rules-and-decoders", "prompt-injection-defense", "wazuh-decoder-engineering"],
         "standards": ["nist-csf-2", "cis-v8-1", "nist-800-53r5"],
         "tools": CASE_READ + PLATFORM_HEALTH + ["add_finding", "create_case", "save_report", "get_wazuh_agents",
                                                 "get_wazuh_running_agents", "check_agent_health",
@@ -276,6 +276,17 @@ WORKFLOWS = [
             {"id": "compliance", "agent_id": "compliance", "label": "Compliance", "next": []},
             {"id": "platform-engineer", "agent_id": "platform-engineer", "label": "Platform", "next": []},
             {"id": "reporting", "agent_id": "reporting", "label": "Report", "next": []},
+        ],
+    },
+    {
+        "id": "purple-team", "name": "Purple team exercise", "mode": "graph",
+        "entry_agent": "threat-hunter", "enabled": False,
+        "description": "ARTEX-driven purple team: simulate attacks, validate detections, measure response. Enable after configuring ARTEX.",
+        "trigger": {"type": "manual"},
+        "steps": [
+            {"id": "hunt", "agent_id": "threat-hunter", "label": "Simulate", "next": ["detect"]},
+            {"id": "detect", "agent_id": "detection-engineer", "label": "Validate", "next": ["report"]},
+            {"id": "report", "agent_id": "reporting", "label": "Report", "next": []},
         ],
     },
 ]

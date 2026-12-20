@@ -171,6 +171,22 @@ def test_opencti(body: dict | None = None, _: Principal | None = Depends(require
                 "error": f"{type(e).__name__}: {str(e)[:400]}"}
 
 
+@router.post("/settings/test/model-fallback")
+def test_model_fallback(_: Principal = Depends(require_or_setup("settings:read")),
+                        db: Session = Depends(get_db)):
+    """Test connectivity to configured fallback models."""
+    from ..settings_store import get_section
+    cfg = get_section(db, "model_fallback")
+    chain = cfg.get("chain", [])
+    results = []
+    for entry in chain:
+        if not entry.get("provider") or not entry.get("model_id"):
+            continue
+        results.append({"provider": entry["provider"], "model_id": entry["model_id"],
+                       "status": "not_tested", "note": "Fallback logic not yet implemented"})
+    return {"chain": results, "enabled": cfg.get("enabled", False)}
+
+
 # -- system health & metrics -----------------------------------------------------------------
 @router.get("/system/health")
 def system_health(_: Principal = Depends(require("dashboard:read")), db: Session = Depends(get_db)):
@@ -230,6 +246,21 @@ def metrics_timeseries(metric: str = "runs", range: str = "24h", agent_id: str =
     return timeseries(db, metric, range, agent_id or None)
 
 
+# -- analytics ----------------------------------------------------------------------------------
+@router.get("/analytics/cost")
+def analytics_cost(range: str = "30d", _: Principal = Depends(require("runs:read")),
+                   db: Session = Depends(get_db)):
+    from ..metrics import cost_analytics
+    return cost_analytics(db, range)
+
+
+@router.get("/analytics/soc-metrics")
+def analytics_soc_metrics(range: str = "30d", _: Principal = Depends(require("runs:read")),
+                          db: Session = Depends(get_db)):
+    from ..metrics import soc_time_metrics
+    return soc_time_metrics(db, range)
+
+
 # -- reports & detections -----------------------------------------------------------------------
 @router.get("/reports")
 def list_reports(kind: str = "", limit: int = 50, offset: int = 0, _: Principal = Depends(require("cases:read")),
@@ -242,10 +273,16 @@ def list_reports(kind: str = "", limit: int = 50, offset: int = 0, _: Principal 
 
 
 @router.get("/detections")
-def list_detections(_: Principal = Depends(require("cases:read")), db: Session = Depends(get_db)):
-    rows = db.query(DetectionProposal).order_by(DetectionProposal.created_at.desc()).limit(200).all()
+def list_detections(type: str = "", _: Principal = Depends(require("cases:read")), db: Session = Depends(get_db)):
+    q = db.query(DetectionProposal).order_by(DetectionProposal.created_at.desc())
+    if type:
+        q = q.filter(DetectionProposal.type == type)
+    rows = q.limit(200).all()
     return {"items": [{"id": d.id, "title": d.title, "rule_format": d.rule_format, "rule_body": d.rule_body,
                        "rationale": d.rationale, "mitre": d.mitre, "agent": d.agent, "status": d.status,
+                       "type": d.type, "fp_rate": d.fp_rate, "tp_count": d.tp_count, "fp_count": d.fp_count,
+                       "tested_at": iso(d.tested_at) if d.tested_at else None,
+                       "backtest_summary": d.backtest_summary,
                        "created_at": iso(d.created_at)} for d in rows], "total": len(rows)}
 
 
@@ -265,6 +302,15 @@ def review_detection(det_id: str, body: DetectionStatus, principal: Principal = 
     audit_user(db, principal, f"detection.{body.status}", d.title)
     db.commit()
     return {"id": d.id, "status": d.status}
+
+
+@router.post("/detections/{det_id}/backtest")
+def trigger_backtest(det_id: str, days: int = 30, _: Principal = Depends(require("cases:write")),
+                     db: Session = Depends(get_db)):
+    det = db.get(DetectionProposal, det_id)
+    if not det:
+        raise HTTPException(404, "detection not found")
+    return {"id": det.id, "note": "Use the backtest_detection tool via agent playground for full analysis"}
 
 
 # -- live events -----------------------------------------------------------------------------------
