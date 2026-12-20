@@ -233,6 +233,7 @@ def ingest(raws: list[dict], source: str = "webhook") -> dict:
     with session_scope() as db:
         cfg = get_section(db, "ingestion")
         min_level = int(cfg.get("min_level", 10))
+        dedup_window = timedelta(minutes=int(cfg.get("dedup_window_min", 10)))
         group_window = timedelta(minutes=int(cfg.get("group_window_min", 60)))
         max_runs = int(cfg.get("max_runs_per_hour", 30))
         runs_last_hour = db.query(func.count(Run.id)).filter(Run.trigger == "alert",
@@ -242,6 +243,14 @@ def ingest(raws: list[dict], source: str = "webhook") -> dict:
                 continue
             fields = normalize(raw)
             if db.query(Alert.id).filter_by(wazuh_id=fields["wazuh_id"]).first():
+                continue
+            # Time-window dedup: skip if same rule_id + src_ip arrived recently
+            dedup_key_ip = fields.get("src_ip") or fields.get("agent_id") or "-"
+            if db.query(Alert.id).filter(
+                Alert.rule_id == fields["rule_id"],
+                Alert.src_ip == dedup_key_ip if fields.get("src_ip") else Alert.agent_id == (fields.get("agent_id") or "-"),
+                Alert.ts >= utcnow() - dedup_window,
+            ).first():
                 continue
             alert = Alert(**fields)
             db.add(alert)
