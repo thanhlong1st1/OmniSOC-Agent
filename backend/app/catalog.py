@@ -50,17 +50,21 @@ ACTIONS = [
 
 ACTIONS_BY_TYPE = {a["type"]: a for a in ACTIONS}
 
-# Per-action defaults for the autonomy policy.
+# Per-action autonomy defaults. Each action has its own level instead of "inherit"
+# so the global autonomy_level is only the ceiling, not the floor.
+#   autonomous  — low-risk, reversible, single-target (IP blocks)
+#   supervised  — medium-risk or irreversible (kill process, isolate, disable user)
+#   manual      — critical-risk or broad-scope (custom AR, restart)
 DEFAULT_ACTION_RULES = [
-    {"type": "block_ip", "autonomy": "inherit", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
-    {"type": "firewall_drop", "autonomy": "inherit", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
-    {"type": "host_deny", "autonomy": "inherit", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
-    {"type": "isolate_host", "autonomy": "supervised", "min_confidence": 0.9, "max_per_hour": 3, "enabled": True},
-    {"type": "kill_process", "autonomy": "inherit", "min_confidence": 0.9, "max_per_hour": 10, "enabled": True},
-    {"type": "disable_user", "autonomy": "supervised", "min_confidence": 0.9, "max_per_hour": 5, "enabled": True},
-    {"type": "quarantine_file", "autonomy": "inherit", "min_confidence": 0.85, "max_per_hour": 10, "enabled": True},
-    {"type": "active_response", "autonomy": "manual", "min_confidence": 0.95, "max_per_hour": 2, "enabled": False},
-    {"type": "restart_wazuh", "autonomy": "manual", "min_confidence": 0.9, "max_per_hour": 2, "enabled": True},
+    {"type": "block_ip",        "autonomy": "autonomous", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
+    {"type": "firewall_drop",   "autonomy": "autonomous", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
+    {"type": "host_deny",       "autonomy": "autonomous", "min_confidence": 0.85, "max_per_hour": 20, "enabled": True},
+    {"type": "isolate_host",    "autonomy": "supervised", "min_confidence": 0.9,  "max_per_hour": 3,  "enabled": True},
+    {"type": "kill_process",    "autonomy": "supervised", "min_confidence": 0.9,  "max_per_hour": 10, "enabled": True},
+    {"type": "disable_user",    "autonomy": "supervised", "min_confidence": 0.9,  "max_per_hour": 5,  "enabled": True},
+    {"type": "quarantine_file", "autonomy": "supervised", "min_confidence": 0.85, "max_per_hour": 10, "enabled": True},
+    {"type": "active_response", "autonomy": "manual",     "min_confidence": 0.95, "max_per_hour": 2,  "enabled": False},
+    {"type": "restart_wazuh",   "autonomy": "manual",     "min_confidence": 0.9,  "max_per_hour": 2,  "enabled": True},
 ]
 
 

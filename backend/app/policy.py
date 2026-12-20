@@ -120,9 +120,13 @@ def case_evidence(db: Session, case_id: str | None) -> dict | None:
     """Structured fields from the case's Wazuh alerts (not model text): what an action may be grounded in."""
     if not case_id:
         return None
-    rows = db.query(Alert.src_ip, Alert.agent_id, Alert.dst_user).filter(Alert.case_id == case_id).all()
-    return {"ips": {r[0] for r in rows if r[0]}, "agents": {r[1] for r in rows if r[1]},
-            "users": {r[2].lower() for r in rows if r[2]}}
+    rows = db.query(Alert.src_ip, Alert.agent_id, Alert.dst_user, Alert.agent_ip, Alert.agent_name
+                    ).filter(Alert.case_id == case_id).all()
+    ips = {r[0] for r in rows if r[0]} | {r[3] for r in rows if r[3]}
+    agents = {r[1] for r in rows if r[1]}
+    users = {r[2].lower() for r in rows if r[2]}
+    hostnames = {r[4].lower() for r in rows if r[4]}
+    return {"ips": ips, "agents": agents, "users": users, "hostnames": hostnames}
 
 
 def grounding_gap(action_type: str, target: str, params: dict, evidence: dict | None) -> str | None:
@@ -132,14 +136,21 @@ def grounding_gap(action_type: str, target: str, params: dict, evidence: dict | 
     p = params or {}
     if action_type in IP_ACTIONS:
         ip = _action_ip(target, p)
-        return None if ip in evidence["ips"] else f"{ip} is not a source IP in this case's Wazuh alerts"
+        if ip in evidence["ips"]:
+            return None
+        return f"{ip} is not in this case's alert IPs (src_ip or agent_ip)"
     agent = _action_agent(action_type, target, p)
-    if agent and agent not in evidence["agents"]:
-        return f"agent {agent} is not in this case's Wazuh alerts"
+    if agent:
+        if agent in evidence["agents"]:
+            return None
+        hostname = str(p.get("hostname") or "").lower()
+        if hostname and hostname in evidence.get("hostnames", set()):
+            return None
+        return f"agent {agent} is not in this case's alerts"
     if action_type == "disable_user":
         user = str(p.get("username") or target or "").lower()
         if user not in evidence["users"]:
-            return f"user {user} is not in this case's Wazuh alerts"
+            return f"user {user} is not in this case's alerts"
     return None
 
 
