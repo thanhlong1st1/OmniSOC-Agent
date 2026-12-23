@@ -305,6 +305,9 @@ TOOL_ALLOWLIST = {
         "get_wazuh_alerts", "get_wazuh_alert_summary", "search_security_events",
         "get_alerts_aggregated", "get_wazuh_rules_summary", "get_wazuh_agents",
         "check_agent_health", "perform_risk_assessment",
+        # Splunk read-only tools
+        "search_splunk_events", "get_splunk_alerts", "get_splunk_alert_summary",
+        "get_splunk_data_summary",
     },
     "L2": {
         "get_wazuh_alerts", "get_wazuh_alert_summary", "search_security_events",
@@ -315,6 +318,11 @@ TOOL_ALLOWLIST = {
         "get_agent_configuration", "get_sca_policy_checks",
         "check_ioc_reputation", "analyze_security_threat", "search_external_context",
         "get_top_security_threats",
+        # Splunk tools
+        "search_splunk_events", "get_splunk_alerts", "get_splunk_alert_summary",
+        "search_splunk_aggregated", "get_splunk_indexes", "get_splunk_sourcetypes",
+        "get_splunk_data_summary", "hunt_network_connections", "hunt_windows_events",
+        "hunt_dns_activity", "hunt_suricata_alerts", "hunt_authentication",
     },
     "L3": {
         "get_wazuh_alerts", "get_wazuh_alert_summary", "search_security_events",
@@ -327,6 +335,12 @@ TOOL_ALLOWLIST = {
         "get_agent_configuration", "get_sca_policy_checks",
         "wazuh_check_blocked_ip", "wazuh_check_agent_isolation",
         "wazuh_check_process", "wazuh_check_user_status", "wazuh_check_file_quarantine",
+        # Splunk tools (all)
+        "search_splunk_events", "get_splunk_alerts", "get_splunk_alert_summary",
+        "search_splunk_aggregated", "get_splunk_indexes", "get_splunk_sourcetypes",
+        "get_splunk_data_summary", "hunt_network_connections", "hunt_windows_events",
+        "hunt_dns_activity", "hunt_suricata_alerts", "hunt_authentication",
+        "hunt_process_execution", "hunt_lateral_movement",
     },
 }
 
@@ -350,6 +364,7 @@ SKILL_ALLOWLIST = {
         "ir-playbook-privilege-escalation", "ir-playbook-ransomware",
         "ir-playbook-suspicious-powershell", "ir-playbook-data-exfiltration",
         "email-phishing-analysis", "wazuh-decoder-engineering",
+        "splunk-threat-hunting",
     },
     "L3": {
         "response-planning", "containment-playbooks", "action-verification",
@@ -359,6 +374,7 @@ SKILL_ALLOWLIST = {
         "ir-playbook-privilege-escalation", "ir-playbook-ransomware",
         "ir-playbook-suspicious-powershell", "ir-playbook-data-exfiltration",
         "ir-playbook-vulnerability-spike", "wazuh-decoder-engineering",
+        "splunk-threat-hunting",
     },
 }
 
@@ -394,6 +410,14 @@ SKILL_ROUTING = {
     "phishing": ["email-phishing-analysis", "ioc-enrichment"],
     "decoder": ["wazuh-decoder-engineering", "wazuh-rules-and-decoders"],
     "log_parsing": ["wazuh-decoder-engineering"],
+    # Splunk-sourced alert groups
+    "ids": ["splunk-threat-hunting", "alert-triage"],
+    "suricata": ["splunk-threat-hunting", "alert-triage"],
+    "zeek": ["splunk-threat-hunting", "alert-triage"],
+    "network_traffic": ["splunk-threat-hunting", "ioc-enrichment"],
+    "dns": ["splunk-threat-hunting"],
+    "windows_security": ["splunk-threat-hunting", "wazuh-windows-sysmon"],
+    "firewall_traffic": ["splunk-threat-hunting", "alert-triage"],
 }
 
 

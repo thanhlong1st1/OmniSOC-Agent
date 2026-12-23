@@ -64,7 +64,7 @@ export default function Cases() {
     <div>
       <PageHeader
         title="Incidents"
-        subtitle="Cases opened by the swarm from correlated Wazuh alerts"
+        subtitle="Cases opened by the swarm from correlated security alerts"
         right={
           <Segmented
             value={view}

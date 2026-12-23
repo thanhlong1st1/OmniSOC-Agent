@@ -88,7 +88,7 @@ export default function Settings() {
         {tab === "wazuh" && <WazuhTab s={s} set={set} editable={editable} />}
         {tab === "models" && <ModelsTab s={s} set={set} editable={editable} />}
         {tab === "ingestion" && (
-          <Section title="Alert ingestion" desc="Pull alerts from Wazuh through the MCP server, receive them by webhook, or both.">
+          <Section title="Alert ingestion" desc="Pull alerts from Wazuh & Splunk through MCP servers, receive them by webhook, or both.">
             <Field label="Mode">
               <Select
                 disabled={!editable}
@@ -105,7 +105,7 @@ export default function Settings() {
               <Field label="Poll interval (seconds)">
                 <input className="input" type="number" min={15} disabled={!editable} value={s.ingestion.poll_interval_s} onChange={(e) => set("ingestion", { poll_interval_s: Number(e.target.value) })} />
               </Field>
-              <Field label="Minimum Wazuh rule level" hint="Alerts below this level are ignored.">
+              <Field label="Minimum alert rule level" hint="Alerts below this level are ignored.">
                 <input className="input" type="number" min={0} max={15} disabled={!editable} value={s.ingestion.min_level} onChange={(e) => set("ingestion", { min_level: Number(e.target.value) })} />
               </Field>
               <Field label="Dedup window (minutes)">
@@ -115,7 +115,7 @@ export default function Settings() {
                 <input className="input" type="number" min={0} disabled={!editable} value={s.ingestion.group_window_min} onChange={(e) => set("ingestion", { group_window_min: Number(e.target.value) })} />
               </Field>
             </div>
-            <Field label="Webhook ingest key" hint="Send as the X-Autopilot-Ingest-Key header from your Wazuh integration script.">
+            <Field label="Webhook ingest key" hint="Send as the X-Autopilot-Ingest-Key header from your integration script.">
               <input className="input font-mono" disabled={!editable} value={s.ingestion.ingest_key} onChange={(e) => set("ingestion", { ingest_key: e.target.value })} />
             </Field>
           </Section>

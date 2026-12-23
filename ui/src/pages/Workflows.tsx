@@ -161,7 +161,7 @@ function RunModal({ wf, open, onClose }: { wf: Workflow; open: boolean; onClose:
   const navigate = useNavigate();
   const sample =
     wf.trigger.type === "alert"
-      ? { alert_id: "", note: "Leave alert_id empty to let the entry agent pull the latest high-severity alerts from Wazuh." }
+      ? { alert_id: "", note: "Leave alert_id empty to let the entry agent pull the latest high-severity alerts." }
       : wf.trigger.type === "schedule"
         ? { scope: "all-agents", lookback: "24h" }
         : { case_id: "", instructions: "" };

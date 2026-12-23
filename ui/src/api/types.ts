@@ -267,7 +267,7 @@ export interface Agent {
   standards: Ref[];
   tools_count: number;
   handoffs: string[];
-  model: { provider: string; model_id: string; inherited: boolean };
+  model: { provider: string; model_id: string; inherited: boolean; base_url?: string; api_key_set?: boolean };
   autonomy_cap: AutonomyLevel;
   health: AgentHealth;
 }
@@ -281,7 +281,7 @@ export interface AgentDetail extends Agent {
 
 export interface AgentPatch {
   enabled?: boolean;
-  model_override?: { provider: string; model_id: string } | null;
+  model_override?: { provider: string; model_id: string; api_key?: string; base_url?: string } | null;
   autonomy_cap?: AutonomyLevel;
   skills?: string[];
   tools?: string[];

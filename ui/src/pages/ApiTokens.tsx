@@ -48,7 +48,7 @@ export default function ApiTokens() {
       />
       <PageBody>
         <Card>
-          <Async q={q} isEmpty={(d) => !d.length} empty={<EmptyState icon={<KeyRound className="h-5 w-5" />} title="No API tokens" body="Create one for integrations such as the Wazuh webhook forwarder." />}>
+          <Async q={q} isEmpty={(d) => !d.length} empty={<EmptyState icon={<KeyRound className="h-5 w-5" />} title="No API tokens" body="Create one for integrations such as webhook forwarders." />}>
             {(list) => <DataTable rows={list} columns={cols} rowKey={(t) => t.id} />}
           </Async>
         </Card>

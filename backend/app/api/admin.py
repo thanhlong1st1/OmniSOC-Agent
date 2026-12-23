@@ -21,7 +21,7 @@ from ..policy import LEVELS, get_policy
 from ..security import Principal, get_principal, require, require_or_setup
 from ..serializers import iso
 from ..settings_store import PROVIDERS, PUBLIC_SECTIONS, all_settings, get_section, set_section
-from ..swarm.mcp import wazuh
+from ..swarm.mcp import wazuh, splunk
 from ..swarm.providers import build_model
 from .common import client_ip, page
 

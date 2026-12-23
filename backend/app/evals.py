@@ -27,7 +27,7 @@ from .models import AgentDef, EvalRun, EvalSuite, Run, Span
 from .settings_store import get_section
 from .skills_loader import all_skills
 from .swarm.factory import build_agent
-from .swarm.mcp import wazuh
+from .swarm.mcp import wazuh, splunk
 from .swarm.telemetry import RunTracer
 from .swarm.tools import RunContext, build_platform_tools
 
@@ -168,6 +168,10 @@ def _execute(eval_run_id: str, suite_id: str) -> None:
             db.flush()
             trace_run_id, root_id = trace_run.id, root.id
         mcp_tools = wazuh.agent_tools(wazuh_settings)
+        splunk_settings = get_section(db, "splunk")
+        splunk_tools = splunk.agent_tools(splunk_settings)
+        if splunk_tools:
+            mcp_tools = mcp_tools + splunk_tools
         tracer = RunTracer(trace_run_id, root_id, (float(model_settings.get("price_in_per_mtok") or 0),
                                                    float(model_settings.get("price_out_per_mtok") or 0)))
         results = []

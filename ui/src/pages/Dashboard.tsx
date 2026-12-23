@@ -21,7 +21,7 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title="Command Center"
-        subtitle="Wazuh detections, agent activity and containment across your estate"
+        subtitle="Security detections, AI agent activity and threat containment across your estate"
         right={<Segmented value={range} onChange={setRange} options={[{ value: "24h", label: "Day" }, { value: "7d", label: "Weekly" }, { value: "30d", label: "Monthly" }]} />}
       />
       {q.error ? (
@@ -183,7 +183,7 @@ function TargetsCard({ d }: { d?: DashboardSummary }) {
   const max = Math.max(1, ...rows.map((r) => r.alerts));
   return (
     <Card>
-      <CardHeader title="Most targeted endpoints" subtitle="Wazuh agents ranked by alert volume" />
+      <CardHeader title="Most targeted endpoints" subtitle="Endpoints ranked by alert volume" />
       <div className="px-5 pb-4 pt-3">
         {!d ? (
           <Skeleton className="h-[320px]" />

@@ -211,3 +211,5 @@ class WazuhMCP:
 
 
 wazuh = WazuhMCP()
+
+splunk = WazuhMCP()

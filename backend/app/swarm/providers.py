@@ -1,12 +1,71 @@
-"""Model provider factory: Bedrock, Anthropic, OpenAI-compatible, vLLM, LiteLLM, Ollama, Demo."""
+"""Model provider factory: Bedrock, Anthropic, OpenAI-compatible, vLLM, LiteLLM, Ollama, Demo.
 
+Includes round-robin key rotation for OpenAI-compatible providers when fallback chain is configured.
+"""
+
+import itertools
+import logging
+import threading
 from typing import Any
+
+log = logging.getLogger("autopilot.providers")
+
+_key_cycle: itertools.cycle | None = None
+_key_lock = threading.Lock()
+
+
+def _init_key_pool():
+    """Load all API keys (primary + fallback chain) for round-robin rotation."""
+    global _key_cycle
+    try:
+        from ..db import SessionLocal
+        from ..settings_store import all_settings
+        db = SessionLocal()
+        s = all_settings(db, masked=False)
+        db.close()
+
+        model = s.get("model", {})
+        fb = s.get("model_fallback", {})
+        keys = []
+
+        if model.get("api_key"):
+            keys.append(model["api_key"])
+
+        if fb.get("enabled") and fb.get("chain"):
+            for entry in fb["chain"]:
+                k = entry.get("api_key", "")
+                if k and k not in keys:
+                    keys.append(k)
+
+        if len(keys) > 1:
+            _key_cycle = itertools.cycle(keys)
+            log.info("Round-robin key pool: %d keys loaded", len(keys))
+        else:
+            _key_cycle = None
+    except Exception as e:
+        log.warning("Could not init key pool: %s", e)
+        _key_cycle = None
+
+
+def _next_key(default: str) -> str:
+    """Return the next API key from the round-robin pool, or the default."""
+    global _key_cycle
+    with _key_lock:
+        if _key_cycle is None:
+            _init_key_pool()
+        if _key_cycle is not None:
+            return next(_key_cycle)
+    return default
 
 
 def build_model(settings: dict, override: dict | None = None):
     cfg = dict(settings)
     if override:
-        cfg.update({k: v for k, v in override.items() if v})
+        # When provider changes, clear inherited base_url unless override sets one
+        if override.get("provider") and override["provider"] != cfg.get("provider"):
+            if "base_url" not in override:
+                cfg.pop("base_url", None)
+        cfg.update({k: v for k, v in override.items() if v is not None})
     provider = (cfg.get("provider") or "bedrock").lower()
     model_id = cfg.get("model_id") or ""
     temperature = cfg.get("temperature")
@@ -39,7 +98,10 @@ def build_model(settings: dict, override: dict | None = None):
     if provider in {"openai", "vllm", "nvidia_nim"}:
         from strands.models.openai import OpenAIModel
 
-        client_args: dict[str, Any] = {"api_key": api_key or "EMPTY"}
+        # Round-robin key rotation for openai provider
+        effective_key = _next_key(api_key) if provider == "openai" and base_url else api_key
+
+        client_args: dict[str, Any] = {"api_key": effective_key or "EMPTY"}
         if base_url:
             client_args["base_url"] = base_url
         elif provider == "vllm":
@@ -64,7 +126,6 @@ def build_model(settings: dict, override: dict | None = None):
     if provider == "ollama":
         from strands.models.ollama import OllamaModel
 
-        # Ollama defaults to a 2048-token context, far too small for multi-step tool calling.
         kwargs = {"model_id": model_id or "qwen3:32b", "max_tokens": max_tokens,
                   "options": {"num_ctx": int(cfg.get("context_window") or 32768)}}
         if temperature is not None:

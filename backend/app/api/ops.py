@@ -1,4 +1,5 @@
 import hmac
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -22,6 +23,24 @@ from .common import client_ip, not_found, page
 router = APIRouter()
 
 
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    value = value.strip()
+    if value.endswith(("h", "m", "d")):
+        unit = value[-1]
+        num = float(value[:-1])
+        delta = {"h": timedelta(hours=num), "m": timedelta(minutes=num), "d": timedelta(days=num)}[unit]
+        return datetime.now(timezone.utc) - delta
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(value, fmt)
+            return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        except ValueError:
+            continue
+    return None
+
+
 @router.get("/dashboard/summary")
 def dashboard_summary(range: str = "24h", _: Principal = Depends(require("dashboard:read")), db: Session = Depends(get_db)):
     return dashboard(db, range)
@@ -29,7 +48,9 @@ def dashboard_summary(range: str = "24h", _: Principal = Depends(require("dashbo
 
 # -- alerts --------------------------------------------------------------------
 @router.get("/alerts")
-def list_alerts(severity: str = "", status: str = "", q: str = "", agent: str = "", limit: int = 50, offset: int = 0,
+def list_alerts(severity: str = "", status: str = "", q: str = "", agent: str = "",
+                since: str = "", until: str = "",
+                limit: int = 50, offset: int = 0,
                 _: Principal = Depends(require("alerts:read")), db: Session = Depends(get_db)):
     query = db.query(Alert).order_by(Alert.ts.desc())
     if severity:
@@ -42,6 +63,12 @@ def list_alerts(severity: str = "", status: str = "", q: str = "", agent: str = 
         like = f"%{q}%"
         query = query.filter(or_(Alert.rule_description.ilike(like), Alert.src_ip.ilike(like),
                                  Alert.agent_name.ilike(like), Alert.rule_id == q))
+    t0 = _parse_time(since)
+    if t0:
+        query = query.filter(Alert.ts >= t0)
+    t1 = _parse_time(until)
+    if t1:
+        query = query.filter(Alert.ts <= t1)
     return page(query, limit, offset, alert_out)
 
 
@@ -58,6 +85,43 @@ def triage_alert(alert_id: str, principal: Principal = Depends(require("workflow
     audit_user(db, principal, "alert.triage_requested", a.wazuh_id)
     db.commit()
     return orchestrator.start_run(wf, {"alerts": [a.raw]}, trigger="manual", case_id=a.case_id, alert_ids=[a.id])
+
+
+class BatchTriageIn(BaseModel):
+    since: str | None = None
+    until: str | None = None
+    severity: str | None = None
+    status: str = "new"
+    limit: int = 500
+
+
+@router.post("/alerts/triage/batch")
+def triage_batch(body: BatchTriageIn, principal: Principal = Depends(require("workflows:run")),
+                 db: Session = Depends(get_db)):
+    query = db.query(Alert).order_by(Alert.ts.desc())
+    if body.status:
+        query = query.filter(Alert.status.in_(body.status.split(",")))
+    if body.severity:
+        query = query.filter(Alert.severity.in_(body.severity.split(",")))
+    t0 = _parse_time(body.since)
+    if t0:
+        query = query.filter(Alert.ts >= t0)
+    t1 = _parse_time(body.until)
+    if t1:
+        query = query.filter(Alert.ts <= t1)
+    alerts = query.limit(max(1, min(body.limit, 2000))).all()
+    queued = 0
+    skipped = 0
+    for a in alerts:
+        if a.status not in ("new", "grouped"):
+            skipped += 1
+            continue
+        wf = "incident-response" if a.severity in {"high", "critical"} else "alert-triage"
+        orchestrator.start_run(wf, {"alerts": [a.raw]}, trigger="batch", case_id=a.case_id, alert_ids=[a.id])
+        queued += 1
+    audit_user(db, principal, "alert.batch_triage", f"{queued} alerts", {"since": body.since, "until": body.until})
+    db.commit()
+    return {"queued": queued, "skipped": skipped, "total_matched": len(alerts)}
 
 
 @router.post("/ingest/wazuh")
@@ -83,7 +147,6 @@ def ingest_splunk(request: Request, payload: dict | list = Body(...), db: Sessio
             raise HTTPException(403, "missing permission: alerts:ingest")
     alerts = payload if isinstance(payload, list) else [payload]
     result = ingest_splunk_alerts(alerts[:1000], source="splunk")
-    # Shuffle/IRIS forwarding now handled by soar_bridge after AI triage completes
     return result
 
 
@@ -98,7 +161,9 @@ def _case_counts(db: Session, ids: list[str]) -> tuple[dict, dict]:
 
 
 @router.get("/cases")
-def list_cases(status: str = "", severity: str = "", q: str = "", assignee: str = "", limit: int = 50, offset: int = 0,
+def list_cases(status: str = "", severity: str = "", q: str = "", assignee: str = "",
+               since: str = "", until: str = "",
+               limit: int = 50, offset: int = 0,
                _: Principal = Depends(require("cases:read")), db: Session = Depends(get_db)):
     query = db.query(Case).order_by(Case.updated_at.desc())
     if status:
@@ -112,6 +177,12 @@ def list_cases(status: str = "", severity: str = "", q: str = "", assignee: str 
         num = q.upper().replace("INC-", "")
         query = query.filter(or_(Case.title.ilike(like), Case.summary.ilike(like),
                                  Case.number == int(num) if num.isdigit() else False))
+    t0 = _parse_time(since)
+    if t0:
+        query = query.filter(Case.created_at >= t0)
+    t1 = _parse_time(until)
+    if t1:
+        query = query.filter(Case.created_at <= t1)
     total = query.order_by(None).count()
     rows = query.limit(max(1, min(limit, 500))).offset(offset).all()
     alerts, pending = _case_counts(db, [c.id for c in rows])

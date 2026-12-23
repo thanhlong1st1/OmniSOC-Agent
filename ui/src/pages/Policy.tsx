@@ -43,7 +43,7 @@ export default function Policy() {
       <PageBody>
         <Card className="p-5">
           <h3 className="mb-1 text-[15px]">Platform autonomy level</h3>
-          <p className="mb-4 text-sm text-muted">Agents never call Wazuh active-response tools directly. They propose; this policy decides who approves and who executes.</p>
+          <p className="mb-4 text-sm text-muted">Agents never call active-response tools directly. They propose; this policy decides who approves and who executes.</p>
           <AutonomyPicker value={p.autonomy_level} onChange={(v) => setP({ ...p, autonomy_level: v })} disabled={!editable} />
         </Card>
 

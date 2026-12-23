@@ -16,6 +16,7 @@ SECRET_FIELDS = {
     "observability": {"otlp_headers"},
     "ingestion": {"ingest_key"},
     "artex": {"api_key"},
+    "splunk": {"api_key"},
     "model_fallback": {"_chain_keys"},
 }
 

@@ -16,7 +16,7 @@ from ..settings_store import get_section
 from ..skills_loader import all_skills, builtin_skills, skill_meta
 from ..standards import STANDARDS, STANDARDS_BY_ID, standard_ref
 from ..swarm.factory import system_prompt
-from ..swarm.mcp import wazuh
+from ..swarm.mcp import wazuh, splunk
 from ..swarm.tools import PLATFORM_TOOL_NAMES
 from .common import not_found
 
@@ -122,6 +122,8 @@ def agent_prompt(agent_id: str, _: Principal = Depends(require("runs:debug")), d
     org = get_section(db, "org").get("name", "the organization")
     skills = all_skills(db)
     mcp = {t.tool_name: t for t in wazuh.agent_tools(get_section(db, "wazuh"))}
+    splunk_mcp = {t.tool_name: t for t in splunk.agent_tools(get_section(db, "splunk"))}
+    mcp.update(splunk_mcp)
     tools = []
     for name in a.tools or []:
         if name in mcp:

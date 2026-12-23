@@ -348,7 +348,7 @@ class Poller:
         since = self._cursor or (utcnow() - timedelta(minutes=15))
         try:
             raw = wazuh.execute(wazuh_settings, "get_wazuh_alerts", {
-                "limit": 500, "compact": False, "timestamp_start": since.strftime("%Y-%m-%dT%H:%M:%SZ")})
+                "limit": 100, "compact": False, "timestamp_start": since.strftime("%Y-%m-%dT%H:%M:%SZ")})
             alerts = _extract_alerts(result_text(raw))
             result = ingest(alerts, source="poll")
             if alerts:

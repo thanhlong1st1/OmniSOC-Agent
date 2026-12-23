@@ -63,7 +63,7 @@ export default function Alerts() {
 
   return (
     <div>
-      <PageHeader title="Alerts" subtitle="Wazuh alerts ingested by polling or webhook" />
+      <PageHeader title="Alerts" subtitle="Security alerts ingested from Wazuh and Splunk" />
       <PageBody>
         <Card>
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">

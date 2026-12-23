@@ -46,15 +46,15 @@ export default function Login() {
           <Logo />
           <div className="max-w-md">
             <h1 className="text-4xl font-light leading-tight tracking-tight">
-              An agent swarm that runs your <span className="text-accent">Wazuh</span> SOC.
+              An AI-powered swarm that runs your <span className="text-accent">Security Operations Center</span>.
             </h1>
             <p className="mt-4 text-muted">
-              Specialist AI agents triage, investigate and contain threats through the Wazuh MCP server, grounded in NIST, MITRE ATT&CK and CIS, with
+              Specialist AI agents triage, investigate and contain threats through Wazuh & Splunk MCP servers, grounded in NIST, MITRE ATT&CK and CIS, with
               the human approvals your governance model requires.
             </p>
             <div className="mt-8 space-y-3">
               {[
-                { icon: Bot, t: "13 specialist agents with Wazuh skills", d: "Built on Strands Agents: swarm handoffs, graphs and evals" },
+                { icon: Bot, t: "13 specialist agents with Wazuh & Splunk skills", d: "Built on Strands Agents: swarm handoffs, graphs and evals" },
                 { icon: ShieldCheck, t: "Governed autonomy", d: "From observe-only to autonomous containment, per action" },
                 { icon: Workflow, t: "Full observability", d: "Every model call, tool call and handoff traced" },
               ].map((f) => (

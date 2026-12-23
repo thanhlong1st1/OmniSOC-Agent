@@ -18,7 +18,7 @@ from .serializers import case_number, run_summary, span_out
 from .settings_store import get_section
 from .skills_loader import all_skills
 from .swarm.factory import build_agent
-from .swarm.mcp import wazuh
+from .swarm.mcp import wazuh, splunk
 from .swarm.telemetry import RunTracer
 from .swarm.tools import RunContext, build_platform_tools
 
@@ -140,6 +140,10 @@ class Orchestrator:
         tracer = RunTracer(run_id, root_id, (float(model_settings.get("price_in_per_mtok") or 0),
                                              float(model_settings.get("price_out_per_mtok") or 0)))
         mcp_tools = wazuh.agent_tools(wazuh_settings)
+        splunk_settings = get_section(db, "splunk")
+        splunk_tools = splunk.agent_tools(splunk_settings)
+        if splunk_tools:
+            mcp_tools = mcp_tools + splunk_tools
         if not mcp_tools and wazuh.configured(wazuh_settings):
             tracer.instant("guardrail", "wazuh_mcp_unavailable", None, status="error",
                            attrs={"error": wazuh.last_error}, output="Agents run without Wazuh tools")

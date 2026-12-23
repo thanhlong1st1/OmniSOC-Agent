@@ -116,7 +116,7 @@ function Profile({ a }: { a: AgentT }) {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Tools" subtitle={`${a.tools.length} available. State-changing Wazuh tools are never exposed to agents.`} />
+          <CardHeader title="Tools" subtitle={`${a.tools.length} available. State-changing tools are gated by autonomy policy.`} />
           <div className="grid gap-x-6 px-5 pb-4 pt-2 md:grid-cols-2">
             {a.tools.map((t) => (
               <div key={t.name} className="flex items-center justify-between border-b border-line/60 py-2 text-sm">
@@ -235,6 +235,8 @@ function Config({ a }: { a: AgentT }) {
   const [override, setOverride] = useState(!a.model.inherited);
   const [provider, setProvider] = useState(a.model.provider);
   const [modelId, setModelId] = useState(a.model.model_id);
+  const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(a.model.base_url || "");
   const [cap, setCap] = useState<AutonomyLevel>(a.autonomy_cap);
   const [sel, setSel] = useState<string[]>(a.skills.map((s) => s.id));
   const [extra, setExtra] = useState("");
@@ -244,6 +246,8 @@ function Config({ a }: { a: AgentT }) {
     setOverride(!a.model.inherited);
     setProvider(a.model.provider);
     setModelId(a.model.model_id);
+    setApiKey("");
+    setBaseUrl(a.model.base_url || "");
     setCap(a.autonomy_cap);
     setSel(a.skills.map((s) => s.id));
   }, [a]);
@@ -255,7 +259,7 @@ function Config({ a }: { a: AgentT }) {
         enabled,
         autonomy_cap: cap,
         skills: sel,
-        model_override: override ? { provider, model_id: modelId } : null,
+        model_override: override ? { provider, model_id: modelId, ...(apiKey ? { api_key: apiKey } : {}), ...(baseUrl ? { base_url: baseUrl } : {}) } : null,
         ...(extra.trim() ? { system_prompt_extra: extra.trim() } : {}),
       },
       { onSuccess: () => toast.success("Agent updated", a.name), onError: (e) => toast.error("Save failed", errorMessage(e)) },
@@ -274,6 +278,12 @@ function Config({ a }: { a: AgentT }) {
               </Field>
               <Field label="Model ID">
                 <input className="input font-mono text-[13px]" disabled={!editable} value={modelId} onChange={(e) => setModelId(e.target.value)} />
+              </Field>
+              <Field label="API Key" hint="Leave empty to inherit from platform settings">
+                <input className="input font-mono text-[13px]" type="password" disabled={!editable} value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Inherited from platform" />
+              </Field>
+              <Field label="Base URL" hint="Leave empty to inherit from platform settings">
+                <input className="input font-mono text-[13px]" disabled={!editable} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="Inherited from platform" />
               </Field>
             </div>
           )}
