@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-data-exfiltration
 description: Incident-response playbook for suspected data exfiltration — archive staging, uploads to cloud storage, exfil over C2 or DNS, removable media and exposed cloud buckets; use when Wazuh flags staging or transfer indicators (e.g. rules 92212, 91846, 92038, 81101, 99548) or when volume/destination anomalies are reported. Most volume and DNS detections need custom rules — see section 1.
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_blocked_ip wazuh_check_process wazuh_check_file_quarantine wazuh_check_user_status wazuh_check_agent_isolation
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_blocked_ip wazuh_check_process wazuh_check_file_quarantine wazuh_check_user_status wazuh_check_agent_isolation search_splunk_events hunt_network_connections hunt_dns_activity search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Data Exfiltration
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, iso-27001-2022, pci-dss-4, nist-csf-2]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Data Exfiltration
 
@@ -108,3 +108,14 @@ The responder verifies executed actions (`wazuh_check_blocked_ip`, `wazuh_check_
 | Regulated data confirmed exfiltrated | CISO, legal, privacy officer (notification clocks) |
 | Insider suspected | HR + legal; restrict case visibility |
 | Ongoing transfer, containment refused by policy | SOC lead for manual approval |
+
+## Splunk Cross-Reference
+
+Use Splunk data for data exfiltration investigation:
+
+1. **Large outbound transfers**: `hunt_network_connections(query="bytes_out>10000000", time_range="7d")` — transfers >10MB to external IPs
+2. **DNS tunneling**: `hunt_dns_activity(query="long_domain OR high_entropy", time_range="7d")` — data exfil via DNS
+3. **Zeek connections by volume**: `search_splunk_aggregated(index="nids_zeek", query="sourcetype=\"zeek:conn\" | stats sum(orig_bytes) as bytes_out by id.orig_h, id.resp_h | where bytes_out>100000000 | sort -bytes_out", time_range="7d")`
+4. **Cloud upload detection**: `search_splunk_events(index="nids_zeek", query="sourcetype=\"zeek:http\" (host=*drive.google.com* OR host=*dropbox.com* OR host=*mega.nz*)", time_range="7d")`
+5. **Firewall blocked exfil**: `search_splunk_events(index="firewall", query="action=blocked bytes>1000000", time_range="7d")`
+6. **AiSOC saved search**: Check "AiSOC - Large Outbound Data Transfer", "AiSOC - DNS High Entropy DGA Tunnel"

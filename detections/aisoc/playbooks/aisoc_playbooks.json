@@ -1,0 +1,158 @@
+{
+  "_meta": {
+    "source": "github.com/beenuar/AiSOC/detections/playbooks",
+    "adapted_for": "OmniSOC Agent v3.3.0 workflow engine",
+    "date": "2026-12-23",
+    "count": 10,
+    "note": "Each playbook maps to an OmniSOC alert-triggered or manual workflow"
+  },
+  "playbooks": [
+    {
+      "id": "pb-lateral-movement",
+      "name": "Lateral Movement Response",
+      "description": "Respond to PtH, PtT, remote service abuse, admin share enumeration",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["lateral-movement", "T1550", "T1021"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Enrich source/dest host, technique, account"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "Query lateral connections from source host last 6h", "query": "index=wineventlog (EventCode=4624 LogonType=3 OR EventCode=4648) src_ip={{alert.src_ip}} earliest=-6h | stats count by TargetUserName, IpAddress, host"},
+        {"id": "assess", "action": "ai_triage", "desc": "Agent assesses blast radius from investigation results"},
+        {"id": "contain", "action": "wazuh_mcp.active_response", "desc": "Isolate source host if confirmed lateral movement", "gate": "human_approval_if_production"},
+        {"id": "ticket", "action": "create_case", "desc": "Open P2 case with lateral movement timeline"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC channel with case link and affected hosts"}
+      ]
+    },
+    {
+      "id": "pb-brute-force",
+      "name": "Brute Force Attack Response",
+      "description": "Handle authentication brute-force and password spray attacks",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["brute-force", "T1110"]},
+      "steps": [
+        {"id": "enrich", "action": "splunk_mcp.search", "desc": "Count failures by source IP", "query": "index=wineventlog EventCode=4625 IpAddress={{alert.src_ip}} earliest=-1h | stats count dc(TargetUserName) as targets by IpAddress"},
+        {"id": "check_success", "action": "splunk_mcp.search", "desc": "Check if any login succeeded after failures", "query": "index=wineventlog EventCode=4624 IpAddress={{alert.src_ip}} earliest=-1h | stats count by TargetUserName, LogonType"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine if brute-force succeeded or is ongoing"},
+        {"id": "block", "action": "firewall_block", "desc": "Block attacking IP at perimeter", "gate": "auto_if_no_success"},
+        {"id": "lock", "action": "ad_disable_account", "desc": "Lock breached account if login succeeded", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open case with attack timeline, success/fail ratio"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC with attacker IP, target accounts, outcome"}
+      ]
+    },
+    {
+      "id": "pb-privilege-escalation",
+      "name": "Privilege Escalation Response",
+      "description": "Respond to unauthorized privilege gains: domain admin add, GPO abuse, token manipulation",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["privilege-escalation", "T1098", "T1484"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Enrich user, privilege granted, granting principal"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "User privilege history last 24h", "query": "index=wineventlog (EventCode=4728 OR EventCode=4732 OR EventCode=4756) TargetUserName={{alert.user}} earliest=-24h | stats count values(GroupName) as groups by SubjectUserName"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine if escalation is authorized change management or attack"},
+        {"id": "revert", "action": "ad_remove_group", "desc": "Revert privilege if unauthorized", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open P1 case for unauthorized privilege escalation"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC + AD team"}
+      ]
+    },
+    {
+      "id": "pb-ransomware",
+      "name": "Ransomware Containment",
+      "description": "Automated containment for ransomware: isolate, block C2, snapshot, notify IR",
+      "trigger": {"on": "alert", "severity": ["critical"], "tags": ["ransomware", "T1486"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get affected host, file activity, network connections"},
+        {"id": "isolate", "action": "wazuh_mcp.active_response", "desc": "Immediately isolate host from network", "gate": "auto_critical"},
+        {"id": "block_c2", "action": "firewall_block", "desc": "Block all external IPs the host connected to in last 1h"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "Find all hosts that communicated with same C2 IPs", "query": "index=zeek sourcetype=zeek_conn id.resp_h IN ({{c2_ips}}) | stats count by id.orig_h"},
+        {"id": "ticket", "action": "create_case", "desc": "Open P1 ransomware incident with full timeline"},
+        {"id": "notify", "action": "notify_team", "desc": "Page IR team immediately, include IOCs"}
+      ]
+    },
+    {
+      "id": "pb-credential-dump",
+      "name": "Credential Dumping Response",
+      "description": "Respond to LSASS access, mimikatz, secretsdump, DCSync, NTDS.dit theft",
+      "trigger": {"on": "alert", "severity": ["critical", "high"], "tags": ["credential-access", "T1003"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get process, parent, user, host"},
+        {"id": "investigate_host", "action": "splunk_mcp.search", "desc": "All Sysmon events from host last 1h", "query": "index=sysmon host={{alert.host}} earliest=-1h | stats count by EventCode, Image | sort -count"},
+        {"id": "investigate_user", "action": "splunk_mcp.search", "desc": "Check if stolen credentials used elsewhere", "query": "index=wineventlog EventCode=4624 TargetUserName={{alert.user}} earliest=-1h | stats count by IpAddress, LogonType, host"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine scope: single host or domain-wide compromise"},
+        {"id": "contain", "action": "wazuh_mcp.active_response", "desc": "Isolate host if active credential theft confirmed", "gate": "human_approval"},
+        {"id": "reset", "action": "ad_reset_password", "desc": "Force password reset for compromised accounts", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open P1 credential compromise case"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC + AD team, recommend krbtgt double-reset if DCSync"}
+      ]
+    },
+    {
+      "id": "pb-malware",
+      "name": "Malware Detection Response",
+      "description": "Triage malware alerts: hash lookup, quarantine, network activity check, containment",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["malware", "T1204"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get file hash, path, process tree"},
+        {"id": "hash_lookup", "action": "cti_lookup", "desc": "Check hash against VirusTotal/MISP via OpenCTI"},
+        {"id": "investigate_network", "action": "splunk_mcp.search", "desc": "Check if malware made external connections", "query": "index=sysmon EventCode=3 host={{alert.host}} earliest=-1h | stats count values(DestinationIp) as dest_ips by Image"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine: contained by AV, needs manual quarantine, or active infection"},
+        {"id": "contain", "action": "wazuh_mcp.active_response", "desc": "Isolate host if network C2 activity detected", "gate": "auto_if_c2"},
+        {"id": "ticket", "action": "create_case", "desc": "Open malware incident case with IOCs"},
+        {"id": "notify", "action": "notify_team", "desc": "SOC notification with hash, source, containment status"}
+      ]
+    },
+    {
+      "id": "pb-account-takeover",
+      "name": "Account Takeover Response",
+      "description": "Respond to compromised accounts: session revoke, MFA enforce, login audit",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["account-takeover", "T1078"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get user, login source, auth method"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "Login history for account last 7d", "query": "index=wineventlog (EventCode=4624 OR EventCode=4625) TargetUserName={{alert.user}} earliest=-7d | stats count by IpAddress, LogonType, _time | sort _time"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine: legitimate travel, credential compromise, or session hijack"},
+        {"id": "revoke", "action": "ad_revoke_sessions", "desc": "Revoke all active sessions for the account", "gate": "human_approval"},
+        {"id": "reset", "action": "ad_reset_password", "desc": "Force password reset", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open ATO case with login timeline"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert user + manager + SOC"}
+      ]
+    },
+    {
+      "id": "pb-suspicious-signin",
+      "name": "Suspicious Sign-In Response",
+      "description": "Triage anomalous logins: impossible travel, Tor, anonymous proxy, odd hours",
+      "trigger": {"on": "alert", "severity": ["medium", "high"], "tags": ["suspicious-signin", "T1078"]},
+      "steps": [
+        {"id": "enrich", "action": "splunk_mcp.search", "desc": "Recent login locations for this user", "query": "index=wineventlog EventCode=4624 TargetUserName={{alert.user}} earliest=-7d | stats count by IpAddress, WorkstationName | sort -count"},
+        {"id": "geo_check", "action": "cti_lookup", "desc": "GeoIP lookup on login source IP"},
+        {"id": "assess", "action": "ai_triage", "desc": "Compare with baseline: VPN, travel, proxy, or compromise"},
+        {"id": "challenge", "action": "mfa_challenge", "desc": "Send MFA push to verify user identity", "gate": "auto"},
+        {"id": "ticket", "action": "create_case", "desc": "Open low-priority case if MFA confirmed, high if denied"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC if MFA failed or no response"}
+      ]
+    },
+    {
+      "id": "pb-ad-attack",
+      "name": "AD Attack Response",
+      "description": "Respond to Kerberos attacks (roasting, golden/silver ticket), DCSync, trust abuse",
+      "trigger": {"on": "alert", "severity": ["critical", "high"], "tags": ["kerberos-attack", "T1558", "T1003.006"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get attack type, source host, target account/service"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "All Kerberos events from source last 1h", "query": "index=wineventlog (EventCode=4768 OR EventCode=4769 OR EventCode=4770 OR EventCode=4771) IpAddress={{alert.src_ip}} earliest=-1h | stats count by EventCode, TargetUserName, ServiceName, TicketEncryptionType"},
+        {"id": "assess", "action": "ai_triage", "desc": "Classify: AS-REP roasting, Kerberoasting, golden ticket, silver ticket, DCSync"},
+        {"id": "contain", "action": "wazuh_mcp.active_response", "desc": "Isolate attacking host", "gate": "human_approval"},
+        {"id": "remediate", "action": "ad_remediation", "desc": "Disable pre-auth for roasting targets, rotate SPN passwords, double-reset krbtgt if golden ticket", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open P1 AD attack case with MITRE mapping"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC + AD team, escalate if domain-wide"}
+      ]
+    },
+    {
+      "id": "pb-defense-evasion",
+      "name": "Defense Evasion Response",
+      "description": "Respond to EDR/AV disable, AMSI bypass, ETW tampering, log clearing",
+      "trigger": {"on": "alert", "severity": ["high", "critical"], "tags": ["defense-evasion", "T1562"]},
+      "steps": [
+        {"id": "enrich", "action": "wazuh_mcp.get_alert_details", "desc": "Get evasion technique, process, user"},
+        {"id": "investigate", "action": "splunk_mcp.search", "desc": "Full process tree on host last 30m", "query": "index=sysmon EventCode=1 host={{alert.host}} earliest=-30m | stats count by Image, ParentImage, CommandLine, User | sort _time"},
+        {"id": "assess", "action": "ai_triage", "desc": "Determine: accidental admin action, red team, or active attacker"},
+        {"id": "restore", "action": "wazuh_mcp.active_response", "desc": "Restart security services on host", "gate": "auto"},
+        {"id": "contain", "action": "wazuh_mcp.active_response", "desc": "Isolate host if security cannot be restored", "gate": "human_approval"},
+        {"id": "ticket", "action": "create_case", "desc": "Open case with evasion timeline"},
+        {"id": "notify", "action": "notify_team", "desc": "Alert SOC, flag host for forensic review"}
+      ]
+    }
+  ]
+}

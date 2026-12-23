@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-ransomware
 description: Incident-response playbook for ransomware — mass file modification/encryption, ransom notes, shadow-copy and backup deletion, service stopping and log clearing; use when Wazuh shows FIM bursts (rules 550, 553, 554), antimalware detections (rules 62113, 87105), audit-log clearing (rule 60117) or recovery-inhibition commands. Containment within minutes.
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_agent_isolation wazuh_check_process wazuh_check_file_quarantine wazuh_check_user_status wazuh_check_blocked_ip
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_agent_isolation wazuh_check_process wazuh_check_file_quarantine wazuh_check_user_status wazuh_check_blocked_ip search_splunk_events hunt_network_connections hunt_process_execution search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Ransomware
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, nist-csf-2, iso-27001-2022, cis-v8-1]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Ransomware
 
@@ -100,3 +100,14 @@ The responder verifies each executed action (`wazuh_check_agent_isolation`, `waz
 | Any confirmed ransomware | IR lead, CISO, incident commander (human) immediately |
 | Multiple hosts or servers encrypted | Major-incident process, legal, cyber-insurance contact |
 | Data exfiltration evidence | `ir-playbook-data-exfiltration` in parallel |
+
+## Splunk Cross-Reference
+
+Use Splunk data for ransomware scoping and containment:
+
+1. **Process execution timeline**: `hunt_process_execution(query="ParentImage=*cmd* OR ParentImage=*powershell*", time_range="1h")` — ransomware often drops via script
+2. **C2 communication**: `hunt_network_connections(query="dest_port=443 OR dest_port=80", time_range="1h")` from infected hosts → look for beaconing
+3. **File encryption scope**: `search_splunk_events(index="win_sysmon", query="EventCode=11 TargetFilename=*.encrypted OR TargetFilename=*.locked", time_range="1h")`
+4. **Suricata C2**: `search_splunk_events(index="nids_suricata", query="alert.severity<=2 src_ip=<infected_ip>", time_range="4h")`
+5. **Lateral spread**: `hunt_lateral_movement(time_range="1h")` — check if ransomware is spreading via SMB
+6. **AiSOC saved search**: Check "AiSOC - Suricata Critical Alert", "AiSOC - Cobalt Strike Named Pipe"

@@ -19,14 +19,14 @@ Linux audit, and firewall events.
 
 | Index | Source | Volume | Hunt value |
 |---|---|---|---|
-| zeek | Zeek network logs | ~71M events | Lateral movement, C2, DNS tunneling, data exfil |
+| nids_zeek | Zeek network logs | ~71M events | Lateral movement, C2, DNS tunneling, data exfil |
 | linux_audit | Linux audit logs | ~68M events | Process exec, file access, privilege escalation |
-| suricata | Suricata IDS | ~9M events | Network-based attack signatures |
-| winsecurity | Windows Security | ~8.8M events | Logon events, privilege use, process creation |
-| syslog | Linux syslog | ~4.9M events | Service events, SSH, cron, sudo |
+| nids_suricata | Suricata IDS | ~9M events | Network-based attack signatures |
+| win_security | Windows Security | ~8.8M events | Logon events, privilege use, process creation |
+| linux_syslog | Linux syslog | ~4.9M events | Service events, SSH, cron, sudo |
 | wazuh_alerts | Wazuh alerts in Splunk | ~4.4M events | Cross-reference with Wazuh MCP |
 | firewall | Firewall logs | ~2.9M events | Blocked/allowed traffic, port scans |
-| winsysmon | Sysmon events | Variable | Process creation, network, file, registry |
+| win_sysmon | Sysmon events | Variable | Process creation, network, file, registry |
 
 ## PEAK framework
 
@@ -115,3 +115,47 @@ Success criteria: <what confirms / refutes>
   outcome, detection recommendations, and ATT&CK coverage. standard_refs: `NIST-CSF-2:DE.CM`.
 - `link_mitre` on any case created.
 - Always note which Splunk indexes were queried and their data freshness.
+
+## AiSOC Deployed Detections (Splunk App: aisoc_detections)
+
+52 saved searches deployed in the aisoc_detections Splunk app. These run on schedule
+and generate alerts. Use them as reference for hunt queries and to cross-correlate
+with hunt findings.
+
+### AD / Identity Detections (30 searches)
+- DCSync Attack (4662 + DS-Replication-Get-Changes)
+- Golden Ticket Attack (4768 + ticketOptions 0x40810010)
+- AS-REP Roasting (4768 + preAuthType=0)
+- Kerberoasting TGS-REQ RC4 (4769 + 0x17)
+- Silver Ticket (4769 + anomalous service account)
+- Pass-the-Hash (4624 + LogonType=9 + NTLM)
+- Domain Admin Group Modified (4728)
+- GPO Tampered (5136-5139)
+- Brute Force Burst (>20 failures in 5m from single source)
+- Password Spray (>10 targets from single source)
+- Encoded PowerShell (-encodedcommand)
+- LSASS Memory Access (Sysmon Event 10)
+- Credential Dumping Tools (mimikatz, secretsdump, etc.)
+- Scheduled Task Created remotely (schtasks)
+- Registry Run Key Persistence
+
+### Network / AI Detections (22 searches)
+- Suricata Critical/High Severity Alerts
+- C2 Beaconing Pattern (regular intervals to same dest)
+- DNS Mining Pool / .onion / High-Entropy (DGA/tunnel)
+- Large Outbound Transfer (>100MB)
+- Self-Signed TLS Certificate
+- Deprecated TLS Version
+- DNS-over-HTTPS Bypass
+- AI Agent Action Beyond Scope
+- Credential Detected in AI Prompt
+- High Tool Failure Rate
+
+### Sourcetype reference
+Zeek sourcetypes use colon separator: , , , , 
+(NOT underscore: zeek_conn is WRONG)
+
+### Cross-reference workflow
+1. Hunt finds suspicious activity → check if any aisoc_detections alert fired for same IOCs
+2. aisoc_detections alert fires → use hunt tools to pivot and investigate scope
+3. Detection gap → propose new saved search to detection-engineer agent

@@ -6,7 +6,7 @@ metadata:
   category: detection
   display_name: Threat Hunting
   standards: [mitre-attack, nist-csf-2, sigma]
-  version: "1.1"
+  version: "1.0"
 ---
 # Threat Hunting
 
@@ -81,3 +81,32 @@ Server is an MCP prompt template, not a callable tool.)
   hypothesis, data and range, method, outliers reviewed, outcome, detection
   recommendations, and ATT&CK coverage. standard_refs: `NIST-CSF-2:DE.CM`.
 - `link_mitre` on any case created.
+
+## AiSOC Wazuh Rules Reference
+
+51 curated rules deployed to Wazuh from AiSOC project (IDs 200200-200341).
+Use these rule IDs when correlating hunt findings with Wazuh alerts.
+
+### Key Rule IDs for Hunt Correlation
+| Rule ID | Description | ATT&CK |
+|---|---|---|
+| 200200 | DCSync Attack | T1003.006 |
+| 200202 | Golden Ticket | T1558.001 |
+| 200204 | AS-REP Roasting | T1558.004 |
+| 200206 | Kerberoasting TGS-REQ RC4 | T1558.003 |
+| 200210 | Pass-the-Hash LogonType 9 | T1550.002 |
+| 200214 | GPO Tampered | T1484.001 |
+| 200220 | Brute Force Burst | T1110 |
+| 200240 | Encoded PowerShell | T1059.001 |
+| 200250 | LSASS Access | T1003.001 |
+| 200252 | Credential Dumping Tools | T1003 |
+| 200300 | Cobalt Strike Named Pipe | T1570 |
+| 200310 | Suricata Critical Alert | — |
+| 200316 | DNS .onion Query | T1090.003 |
+| 200330 | PsExec Remote Exec | T1570 |
+| 200340 | Firewall Disabled | T1562.004 |
+
+### Hunt → Detection workflow
+1. Hunt finds suspicious pattern → check if any rule 200xxx already fires for it
+2. If no rule exists → propose new rule via detection-engineer handoff
+3. If rule exists but misses variants → propose rule update

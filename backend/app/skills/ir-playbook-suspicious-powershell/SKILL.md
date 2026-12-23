@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-suspicious-powershell
 description: Incident-response playbook for malicious PowerShell — encoded commands, download cradles, Office-spawned scripts, in-memory execution, credential dumping, Defender tampering and registry persistence; use when Wazuh raises PowerShell or Sysmon detections (e.g. rules 92057, 91809, 92047, 92008, 91844, 92024) on Windows hosts.
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_process wazuh_check_blocked_ip wazuh_check_file_quarantine wazuh_check_agent_isolation wazuh_check_user_status
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_process wazuh_check_blocked_ip wazuh_check_file_quarantine wazuh_check_agent_isolation wazuh_check_user_status search_splunk_events hunt_windows_events hunt_process_execution search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Suspicious PowerShell
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, nist-csf-2, cis-v8-1, pci-dss-4]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Suspicious PowerShell
 
@@ -95,3 +95,14 @@ The responder verifies executed actions (`wazuh_check_process`, `wazuh_check_blo
 | Credential access on a server or admin workstation | IR lead (human); assume lateral movement |
 | Same payload on ≥ 3 hosts | Campaign response: email security team, fleet-wide blocks |
 | Ransomware precursors | `ir-playbook-ransomware` |
+
+## Splunk Cross-Reference
+
+Use Splunk data for PowerShell investigation:
+
+1. **PowerShell script block logging**: `search_splunk_events(index="win_powershell", query="EventCode=4104", time_range="24h")` — full script contents
+2. **Encoded commands**: `search_splunk_events(index="win_sysmon", query="EventCode=1 CommandLine=*encodedcommand*", time_range="7d")`
+3. **Download cradles**: `search_splunk_events(index="win_sysmon", query="EventCode=1 CommandLine=(*Invoke-WebRequest* OR *DownloadString* OR *Net.WebClient*)", time_range="7d")`
+4. **Network connections from PowerShell**: `search_splunk_events(index="win_sysmon", query="EventCode=3 Image=*powershell*", time_range="24h")`
+5. **AMSI bypass attempts**: `search_splunk_events(index="win_powershell", query="EventCode=4104 ScriptBlockText=*AmsiUtils* OR ScriptBlockText=*amsiInitFailed*", time_range="7d")`
+6. **AiSOC saved search**: Check "AiSOC - Encoded PowerShell Execution", "AiSOC - AMSI Bypass Attempt", "AiSOC - PowerShell Download Cradle"

@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-privilege-escalation
 description: Incident-response playbook for privilege escalation on Linux and Windows — sudo/su abuse, SUID and capability misuse, kernel modules and exploits, sudoers/cron/systemd tampering, UAC bypass, admin-group changes and process injection; use when Wazuh raises escalation indicators (e.g. rules 5404, 5405, 5302, 80721, 92046, 92055, 60154) or a user gains unexpected root/SYSTEM.
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents get_agent_processes get_agent_ports check_agent_health get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_user_status wazuh_check_process wazuh_check_agent_isolation wazuh_check_file_quarantine
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents get_agent_processes get_agent_ports check_agent_health get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_user_status wazuh_check_process wazuh_check_agent_isolation wazuh_check_file_quarantine search_splunk_events hunt_windows_events hunt_process_execution search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Privilege Escalation
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, nist-800-53r5, cis-v8-1, iso-27001-2022]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Privilege Escalation
 
@@ -99,3 +99,14 @@ The responder checks `wazuh_check_user_status`, `wazuh_check_process`, `wazuh_ch
 | Root/SYSTEM on production or a DC | IR lead (human); forensic imaging before rebuild |
 | Kernel 0-day suspected | Vendor + vulnerability management; `ir-playbook-vulnerability-spike` |
 | Web shell origin | Web application owner; check data access (`ir-playbook-data-exfiltration`) |
+
+## Splunk Cross-Reference
+
+Use Splunk data for privilege escalation investigation:
+
+1. **Privilege use**: `hunt_windows_events(event_codes="4672,4673", query="SubjectUserName=<suspect>", time_range="24h")` — special privileges assigned
+2. **Process creation chain**: `hunt_process_execution(query="User=<suspect>", time_range="24h")` — full process tree from suspect user
+3. **Sysmon parent-child**: `search_splunk_events(index="win_sysmon", query="EventCode=1 User=<suspect>", time_range="24h")`
+4. **Linux priv esc**: `search_splunk_events(index="linux_audit", query="SYSCALL type=execve euid=0 auid=<suspect_uid>", time_range="24h")`
+5. **Domain Admin group change**: `search_splunk_events(index="win_security", query="EventCode=4728 OR EventCode=4756", time_range="7d")`
+6. **AiSOC saved search**: Check "AiSOC - Domain Admin Group Modified", "AiSOC - Local Admin Account Created"

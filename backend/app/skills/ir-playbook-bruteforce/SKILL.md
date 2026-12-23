@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-bruteforce
 description: Incident-response playbook (PB-001) for brute-force, password-spraying and credential-stuffing attacks against SSH, PAM, Windows logon and web logins; use when Wazuh raises authentication-failure bursts (rule group authentication_failures, e.g. rules 5712, 5763, 60204) or a failure burst followed by a success (rule 40112).
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_blocked_ip wazuh_check_user_status
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_blocked_ip wazuh_check_user_status search_splunk_events hunt_authentication search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Brute Force
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, nist-csf-2, cis-v8-1, pci-dss-4]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Brute Force (PB-001)
 
@@ -105,3 +105,13 @@ The responder verifies executed actions (`wazuh_check_blocked_ip` with ip_addres
 | Successful login on a privileged/production account (rule 40112) | SOC lead + IR lead (human), severity critical |
 | Distributed attack from > 50 sources | Network team (edge rate limiting) |
 | Internal source | `ir-playbook-lateral-movement` |
+
+## Splunk Cross-Reference
+
+Use Splunk data to corroborate and expand scope beyond Wazuh alerts:
+
+1. **Brute force verification**: `hunt_authentication(auth_type="failure", time_range="1h")` on `index=win_security` EventCode=4625
+2. **Password spray detection**: `search_splunk_aggregated(index="win_security", query="EventCode=4625 | stats dc(TargetUserName) as targets by IpAddress | where targets>10", time_range="1h")`
+3. **Post-compromise check**: After brute force succeeds → `search_splunk_events(index="win_security", query="EventCode=4624 src_ip=<attacker_ip>", time_range="4h")` to find successful logins
+4. **Zeek network context**: `search_splunk_events(index="nids_zeek", query="id.orig_h=<attacker_ip>", time_range="1h")` for full network activity from attacker
+5. **AiSOC saved search**: Check `aisoc_detections` app alert "AiSOC - Brute Force Burst" and "AiSOC - Password Spray Detected"

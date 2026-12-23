@@ -1,0 +1,215 @@
+<!-- AiSOC Network Detection Rules for Wazuh
+     Curated for Lab SOC01: Suricata IDS + Sysmon + Windows
+     Source: github.com/beenuar/AiSOC (adapted)
+     Date: 2026-12-23
+
+     Rule IDs: 100300-100399 (Network)
+     Parent rules:
+       86601 = Suricata alert (event_type=alert)
+       86600 = Suricata base (any event_type)
+       61600 = Sysmon base
+       61603 = Sysmon Event 1 (ProcessCreate)
+       61612 = Sysmon Event 10 (ProcessAccess)
+       60103 = Windows Security audit success
+-->
+<group name="aisoc,network_attack,">
+
+  <!-- ==================== C2 / IMPLANT (Sysmon Pipes) ==================== -->
+
+  <rule id="200300" level="14">
+    <if_sid>61600</if_sid>
+    <field name="win.system.eventID" type="pcre2">^(17|18)$</field>
+    <field name="win.eventdata.pipeName" type="pcre2">msagent_|MSSE-|postex_|status_</field>
+    <description>AiSOC: Cobalt Strike Default Named Pipe</description>
+    <mitre>
+      <id>T1573.002</id>
+    </mitre>
+    <group>aisoc,c2,critical</group>
+  </rule>
+
+  <rule id="200301" level="14">
+    <if_sid>61600</if_sid>
+    <field name="win.system.eventID" type="pcre2">^(17|18)$</field>
+    <field name="win.eventdata.pipeName" type="pcre2">sliver_|pivot_</field>
+    <description>AiSOC: Sliver C2 Default Named Pipe</description>
+    <mitre>
+      <id>T1573.002</id>
+    </mitre>
+    <group>aisoc,c2,critical</group>
+  </rule>
+
+  <rule id="200302" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.image" type="pcre2">powershell\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">Invoke-WebRequest|Net\.WebClient|DownloadString|DownloadFile|Start-BitsTransfer|curl\s|wget\s</field>
+    <description>AiSOC: PowerShell Download Cradle</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <group>aisoc,c2,high</group>
+  </rule>
+
+  <rule id="200303" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">certutil.*-urlcache|certutil.*-decode|bitsadmin.*/transfer</field>
+    <description>AiSOC: LOLBin Download (certutil/bitsadmin)</description>
+    <mitre>
+      <id>T1105</id>
+    </mitre>
+    <group>aisoc,c2,high</group>
+  </rule>
+
+  <!-- ==================== SURICATA IDS ==================== -->
+
+  <rule id="200310" level="14">
+    <if_sid>86601</if_sid>
+    <field name="alert.severity">^1$</field>
+    <description>AiSOC: Suricata Critical Alert — $(alert.signature)</description>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+    <group>aisoc,ids,critical</group>
+  </rule>
+
+  <rule id="200311" level="12">
+    <if_sid>86601</if_sid>
+    <field name="alert.severity">^2$</field>
+    <description>AiSOC: Suricata High Alert — $(alert.signature)</description>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+    <group>aisoc,ids,high</group>
+  </rule>
+
+  <rule id="200312" level="12">
+    <if_sid>86601</if_sid>
+    <field name="alert.signature" type="pcre2">(?i)cobalt.?strike|beacon|metasploit|meterpreter|empire|sliver</field>
+    <description>AiSOC: Suricata C2 Framework Signature — $(alert.signature)</description>
+    <mitre>
+      <id>T1071.001</id>
+    </mitre>
+    <group>aisoc,c2,critical</group>
+  </rule>
+
+  <rule id="200313" level="10">
+    <if_sid>86601</if_sid>
+    <field name="alert.category" type="pcre2">(?i)trojan|malware|exploit|shellcode</field>
+    <description>AiSOC: Suricata Malware Category — $(alert.signature)</description>
+    <mitre>
+      <id>T1204</id>
+    </mitre>
+    <group>aisoc,malware,high</group>
+  </rule>
+
+  <!-- ==================== DNS (Suricata DNS events) ==================== -->
+
+  <rule id="200320" level="14">
+    <if_sid>86600</if_sid>
+    <field name="event_type">^dns$</field>
+    <field name="dns.rrname" type="pcre2">\.onion$</field>
+    <description>AiSOC: DNS Query For .onion (Tor Hidden Service)</description>
+    <mitre>
+      <id>T1090.003</id>
+    </mitre>
+    <group>aisoc,anonymization,critical</group>
+  </rule>
+
+  <rule id="200321" level="12">
+    <if_sid>86600</if_sid>
+    <field name="event_type">^dns$</field>
+    <field name="dns.rrname" type="pcre2">(?i)(minexmr|supportxmr|nanopool|hashvault|2miners|f2pool|xmrpool|ethermine|nicehash)</field>
+    <description>AiSOC: DNS Query to Crypto Mining Pool</description>
+    <mitre>
+      <id>T1496</id>
+    </mitre>
+    <group>aisoc,cryptomining,high</group>
+  </rule>
+
+  <rule id="200322" level="10">
+    <if_sid>86600</if_sid>
+    <field name="event_type">^dns$</field>
+    <field name="dns.rrname" type="pcre2">[a-f0-9]{30,}\.</field>
+    <description>AiSOC: DNS High-Entropy Subdomain (DGA/Tunnel)</description>
+    <mitre>
+      <id>T1071.004</id>
+    </mitre>
+    <group>aisoc,c2,high</group>
+  </rule>
+
+  <!-- ==================== LATERAL MOVEMENT (Sysmon + Windows) ==================== -->
+
+  <rule id="200330" level="12">
+    <if_sid>61600</if_sid>
+    <field name="win.system.eventID">^3$</field>
+    <field name="win.eventdata.destinationPort" type="pcre2">^(5985|5986)$</field>
+    <description>AiSOC: Outbound WinRM Connection</description>
+    <mitre>
+      <id>T1021.006</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+  <rule id="200331" level="10">
+    <if_sid>61600</if_sid>
+    <field name="win.system.eventID">^3$</field>
+    <field name="win.eventdata.destinationPort" type="pcre2">^(4444|1337|31337|6667|6697|8888|9999)$</field>
+    <description>AiSOC: Outbound Connection to Suspicious Port</description>
+    <mitre>
+      <id>T1571</id>
+    </mitre>
+    <group>aisoc,c2,high</group>
+  </rule>
+
+  <rule id="200332" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(PsExec|psexesvc|winexesvc|smbexec)</field>
+    <description>AiSOC: PsExec/Remote Exec Tool Detected</description>
+    <mitre>
+      <id>T1021.002</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+  <rule id="200333" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(SharpHound|BloodHound|Invoke-BloodHound|azurehound)</field>
+    <description>AiSOC: BloodHound/SharpHound AD Enumeration</description>
+    <mitre>
+      <id>T1087.002</id>
+    </mitre>
+    <group>aisoc,discovery,high</group>
+  </rule>
+
+  <rule id="200334" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(nltest\s|dsquery|adfind|ldapsearch|Get-ADDomain|Get-ADForest|Get-ADTrust)</field>
+    <description>AiSOC: AD Domain Enumeration Tool</description>
+    <mitre>
+      <id>T1018</id>
+    </mitre>
+    <group>aisoc,discovery,high</group>
+  </rule>
+
+  <!-- ==================== FIREWALL / RDP ==================== -->
+
+  <rule id="200340" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)netsh.*advfirewall.*set.*state\s+off|netsh.*firewall.*set.*opmode\s+disable</field>
+    <description>AiSOC: Host Firewall Disabled via netsh</description>
+    <mitre>
+      <id>T1562.004</id>
+    </mitre>
+    <group>aisoc,defense_evasion,high</group>
+  </rule>
+
+  <rule id="200341" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)mstsc.*\/v:|cmdkey.*\/add.*\/user|xfreerdp</field>
+    <description>AiSOC: RDP Client Launch with Target</description>
+    <mitre>
+      <id>T1021.001</id>
+    </mitre>
+    <group>aisoc,lateral_movement,medium</group>
+  </rule>
+
+</group>

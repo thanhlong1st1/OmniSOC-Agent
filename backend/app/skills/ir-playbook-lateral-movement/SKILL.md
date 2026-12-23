@@ -1,12 +1,12 @@
 ---
 name: ir-playbook-lateral-movement
 description: Incident-response playbook for lateral movement — SMB/admin shares, WinRM/PowerShell remoting, RDP, SSH, PsExec/WMI remote execution, pass-the-hash and remote services/tasks; use when Wazuh shows internal-to-internal authentication or remote-execution chains (e.g. rules 92652, 92653, 92650, 92068, 91823, or SSH success rule 5715 from an internal source).
-allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_agent_isolation wazuh_check_user_status wazuh_check_process wazuh_check_blocked_ip
+allowed-tools: get_wazuh_alerts search_security_events get_wazuh_agents check_agent_health get_agent_processes get_agent_ports get_case search_cases update_case add_entities link_mitre add_finding list_actions wazuh_check_agent_isolation wazuh_check_user_status wazuh_check_process wazuh_check_blocked_ip search_splunk_events hunt_lateral_movement hunt_network_connections search_splunk_aggregated
 metadata:
   category: response
   display_name: IR Playbook — Lateral Movement
   standards: [nist-800-61r3, sans-picerl, mitre-attack, mitre-d3fend, nist-csf-2, cis-v8-1, nist-800-53r5]
-  version: "2.1"
+  version: "1.0"
 ---
 # IR Playbook — Lateral Movement
 
@@ -97,3 +97,14 @@ The responder verifies each executed action (`wazuh_check_agent_isolation`, `waz
 | Domain controller touched or domain admin used | IR lead + identity team (human) |
 | > 10 hosts touched | Major incident process |
 | Ransomware precursors (backup/VSS tampering) | `ir-playbook-ransomware` immediately |
+
+## Splunk Cross-Reference
+
+Use Splunk data for lateral movement scoping:
+
+1. **SMB/RDP scope**: `hunt_lateral_movement(time_range="24h")` — find all internal SMB/RDP from compromised host
+2. **Zeek connections**: `search_splunk_events(index="nids_zeek", query="id.orig_h=<src_ip> (id.resp_p=445 OR id.resp_p=3389 OR id.resp_p=5985)", time_range="24h")` for full lateral movement map
+3. **PsExec/Remote exec**: `search_splunk_events(index="win_sysmon", query="EventCode=1 (psexec OR wmic OR winrm)", time_range="24h")`
+4. **Authentication chain**: `hunt_authentication(auth_type="success", time_range="24h")` on `index=win_security` EventCode=4624 from compromised IPs
+5. **Suricata lateral alerts**: `hunt_suricata_alerts(severity="high", time_range="24h")` for IDS hits on lateral tools
+6. **AiSOC saved search**: Check "AiSOC - PsExec Remote Execution", "AiSOC - WinRM Remote Session", "AiSOC - BloodHound SharpHound"

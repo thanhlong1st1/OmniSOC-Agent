@@ -1,0 +1,391 @@
+<!-- AiSOC AD/Identity Detection Rules for Wazuh
+     Curated for Lab SOC01: corp.local + GOAD AD environments
+     Source: github.com/beenuar/AiSOC (adapted)
+     Date: 2026-12-23
+
+     Install: scp to wazuh-manager (10.0.60.11)
+       /var/ossec/etc/rules/aisoc_ad_rules.xml
+     Then: systemctl restart wazuh-manager
+
+     Rule IDs: 100200-100299 (AD/Identity)
+-->
+<group name="aisoc,ad_attack,">
+
+  <!-- ==================== CREDENTIAL ATTACKS ==================== -->
+
+  <rule id="200200" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4662$</field>
+    <field name="win.eventdata.properties" type="pcre2">DS-Replication-Get-Changes</field>
+    <description>AiSOC: DCSync — AD Replication Request from Non-DC</description>
+    <mitre>
+      <id>T1003.006</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200201" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.ticketOptions" type="pcre2">0x50800000</field>
+    <field name="win.eventdata.status">^0x0$</field>
+    <description>AiSOC: Golden Ticket — Anomalous TGT (10h+ lifetime)</description>
+    <mitre>
+      <id>T1558.001</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200202" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.preAuthType">^0$</field>
+    <description>AiSOC: AS-REP Roasting — TGT Without Pre-Auth</description>
+    <mitre>
+      <id>T1558.004</id>
+    </mitre>
+    <group>aisoc,credential_access,high</group>
+  </rule>
+
+  <rule id="200203" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.ticketEncryptionType">^0x17$</field>
+    <description>AiSOC: Kerberoasting — TGS Request With RC4_HMAC</description>
+    <mitre>
+      <id>T1558.003</id>
+    </mitre>
+    <group>aisoc,credential_access,high</group>
+  </rule>
+
+  <rule id="200204" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.status">^0x0$</field>
+    <field name="win.eventdata.serviceName" type="pcre2" negate="yes">^krbtgt$</field>
+    <description>AiSOC: Silver Ticket — Service Ticket Without TGT</description>
+    <mitre>
+      <id>T1558.002</id>
+    </mitre>
+    <group>aisoc,credential_access,high</group>
+  </rule>
+
+  <rule id="200205" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType">^3$</field>
+    <field name="win.eventdata.authenticationPackageName">^Kerberos$</field>
+    <field name="win.eventdata.keyLength">^0$</field>
+    <description>AiSOC: Skeleton Key — Forced Downgrade to DES/RC4</description>
+    <mitre>
+      <id>T1556.001</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200206" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType">^9$</field>
+    <field name="win.eventdata.authenticationPackageName">^Negotiate$</field>
+    <description>AiSOC: Pass-The-Hash — NTLMv2 With NewCredentials Logon</description>
+    <mitre>
+      <id>T1550.002</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+  <!-- ==================== AD PERSISTENCE ==================== -->
+
+  <rule id="200210" level="14">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^5136$</field>
+    <field name="win.eventdata.attributeLDAPDisplayName" type="pcre2">msDS-AllowedToDelegateTo|msDS-KeyCredentialLink</field>
+    <description>AiSOC: DCSync Rights Granted or Key Credential Link Modified</description>
+    <mitre>
+      <id>T1484.001</id>
+    </mitre>
+    <group>aisoc,persistence,critical</group>
+  </rule>
+
+  <rule id="200211" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4728$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">Domain Admins|Enterprise Admins|Schema Admins</field>
+    <description>AiSOC: Domain Admin Group Membership Added</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>aisoc,persistence,critical</group>
+  </rule>
+
+  <rule id="200212" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID" type="pcre2">^(5136|5137|5138|5139)$</field>
+    <field name="win.eventdata.objectClass" type="pcre2">groupPolicyContainer</field>
+    <description>AiSOC: Group Policy Object Modified</description>
+    <mitre>
+      <id>T1484.001</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200213" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID" type="pcre2">^(4716|4865|4867)$</field>
+    <description>AiSOC: AD Domain Trust Modified</description>
+    <mitre>
+      <id>T1484.002</id>
+    </mitre>
+    <group>aisoc,persistence,critical</group>
+  </rule>
+
+  <rule id="200214" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4738$</field>
+    <field name="win.eventdata.sIDHistory" type="pcre2">.+</field>
+    <description>AiSOC: AD sIDHistory Attribute Modified</description>
+    <mitre>
+      <id>T1134.005</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200215" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4670$</field>
+    <field name="win.eventdata.objectType" type="pcre2">domainDNS|organizationalUnit|groupPolicyContainer</field>
+    <description>AiSOC: ACL Modified on Sensitive AD Object</description>
+    <mitre>
+      <id>T1222.001</id>
+    </mitre>
+    <group>aisoc,defense_evasion,high</group>
+  </rule>
+
+  <rule id="200216" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4741$</field>
+    <description>AiSOC: Machine Account Created (potential RBCD attack)</description>
+    <mitre>
+      <id>T1136.002</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200217" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4729$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">Protected Users</field>
+    <description>AiSOC: User Removed From Protected Users Group</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>aisoc,defense_evasion,high</group>
+  </rule>
+
+  <!-- ==================== PASSWORD POLICY ==================== -->
+
+  <rule id="200220" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID" type="pcre2">^(4739|4738)$</field>
+    <description>AiSOC: Domain Password Policy Changed</description>
+    <mitre>
+      <id>T1484</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <!-- ==================== AUTHENTICATION ANOMALIES ==================== -->
+
+  <rule id="200230" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType">^10$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">^(Administrator|admin|svc-)</field>
+    <description>AiSOC: Privileged Account RDP Login</description>
+    <mitre>
+      <id>T1078.002</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+  <rule id="200231" level="12">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType" type="pcre2">^(2|10)$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">^svc-</field>
+    <description>AiSOC: Service Account Used for Interactive Login</description>
+    <mitre>
+      <id>T1078.002</id>
+    </mitre>
+    <group>aisoc,credential_access,high</group>
+  </rule>
+
+  <rule id="200232" level="10">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType">^3$</field>
+    <field name="win.eventdata.authenticationPackageName">^NTLM$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">^(Administrator|admin)</field>
+    <description>AiSOC: Privileged NTLM Logon (potential PtH)</description>
+    <mitre>
+      <id>T1550.002</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+  <rule id="200233" level="8">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4624$</field>
+    <field name="win.eventdata.logonType">^3$</field>
+    <field name="win.eventdata.targetDomainName" type="pcre2">ANONYMOUS LOGON</field>
+    <description>AiSOC: Anonymous/Null Session Login</description>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+    <group>aisoc,credential_access,medium</group>
+  </rule>
+
+  <rule id="200234" level="10">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^8004$</field>
+    <description>AiSOC: NTLM Auth With Mismatched Workstation Name</description>
+    <mitre>
+      <id>T1550.002</id>
+    </mitre>
+    <group>aisoc,lateral_movement,high</group>
+  </rule>
+
+</group>
+
+<!-- ==================== ENDPOINT DETECTIONS ==================== -->
+<group name="aisoc,endpoint_attack,">
+
+  <rule id="200250" level="14">
+    <if_sid>61612</if_sid>
+    <field name="win.eventdata.targetImage" type="pcre2">lsass\.exe$</field>
+    <field name="win.eventdata.grantedAccess" type="pcre2">0x1010|0x1410|0x1438|0x143a|0x1fffff</field>
+    <description>AiSOC: LSASS Memory Access by Untrusted Process</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200251" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">wmiprvse\.exe$</field>
+    <description>AiSOC: Process Created via WMI</description>
+    <mitre>
+      <id>T1047</id>
+    </mitre>
+    <group>aisoc,execution,high</group>
+  </rule>
+
+  <rule id="200252" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.image" type="pcre2">powershell\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">AmsiUtils|AmsiInitFailed|amsi\.dll</field>
+    <description>AiSOC: AMSI Bypass via PowerShell</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>aisoc,defense_evasion,high</group>
+  </rule>
+
+  <rule id="200253" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.image" type="pcre2">powershell\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">-[eE]nc[oded]*[cC]ommand|[Ff]rom[Bb]ase64|[Cc]onvert.*[Bb]ase64</field>
+    <description>AiSOC: Encoded PowerShell Execution</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <group>aisoc,execution,high</group>
+  </rule>
+
+  <rule id="200254" level="14">
+    <if_sid>60002</if_sid>
+    <field name="win.system.eventID">^7045$</field>
+    <field name="win.eventdata.serviceName" type="pcre2">WinDefend|Sense|MsMpEng|CrowdStrike|SentinelOne|CarbonBlack|wazuh</field>
+    <description>AiSOC: Security Service Stopped or Unloaded</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>aisoc,defense_evasion,critical</group>
+  </rule>
+
+  <rule id="200255" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">ntdsutil|secretsdump|mimikatz|procdump.*lsass|comsvcs\.dll.*MiniDump</field>
+    <description>AiSOC: Credential Dumping Tool Detected</description>
+    <mitre>
+      <id>T1003</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200256" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">vssadmin.*shadow|wmic.*shadowcopy|ntdsutil.*activate</field>
+    <description>AiSOC: NTDS.dit Shadow Copy (AD database theft)</description>
+    <mitre>
+      <id>T1003.003</id>
+    </mitre>
+    <group>aisoc,credential_access,critical</group>
+  </rule>
+
+  <rule id="200257" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">net\s+user\s+/add|net\s+localgroup\s+administrators\s+/add</field>
+    <description>AiSOC: Local Admin Account Created via CLI</description>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200258" level="10">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">schtasks.*\/create|at\s+\d+:\d+|Register-ScheduledTask</field>
+    <description>AiSOC: Scheduled Task Created (potential persistence)</description>
+    <mitre>
+      <id>T1053.005</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200259" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">reg.*add.*\\\\CurrentVersion\\\\Run|reg.*add.*\\\\Services\\\\</field>
+    <description>AiSOC: Registry Run Key or Service Modified</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <!-- Linux specific -->
+  <rule id="200270" level="12">
+    <if_sid>80700</if_sid>
+    <field name="audit.key" type="pcre2">cron</field>
+    <match type="pcre2">/tmp/|/dev/shm/|curl|wget</match>
+    <description>AiSOC: Suspicious Cron Job (tmp/shm path or download)</description>
+    <mitre>
+      <id>T1053.003</id>
+    </mitre>
+    <group>aisoc,persistence,high</group>
+  </rule>
+
+  <rule id="200271" level="10">
+    <if_sid>80700</if_sid>
+    <match type="pcre2">passwd|shadow|sudoers</match>
+    <field name="audit.type">^PATH$</field>
+    <description>AiSOC: Sensitive File Access (passwd/shadow/sudoers)</description>
+    <mitre>
+      <id>T1003.008</id>
+    </mitre>
+    <group>aisoc,credential_access,high</group>
+  </rule>
+
+</group>

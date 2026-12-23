@@ -1,12 +1,12 @@
 ---
 name: detection-engineering
 description: Design, backtest and tune detections as code — ADS-documented Sigma or Wazuh rules with ATT&CK coverage — and submit them via propose_detection for human review; use for detection gaps, recurring false positives or new TTPs from hunts and incidents.
-allowed-tools: get_case get_wazuh_alerts search_security_events get_alerts_aggregated analyze_alert_patterns get_wazuh_rules_summary propose_detection add_finding save_report backtest_detection
+allowed-tools: get_case get_wazuh_alerts search_security_events get_alerts_aggregated analyze_alert_patterns get_wazuh_rules_summary propose_detection add_finding save_report backtest_detection search_splunk_events hunt_windows_events hunt_process_execution search_splunk_aggregated
 metadata:
   category: detection
   display_name: Detection Engineering
   standards: [sigma, mitre-attack, nist-csf-2, cis-v8-1]
-  version: "1.1"
+  version: "1.0"
 ---
 # Detection Engineering
 
@@ -105,3 +105,31 @@ environment already detects; state how the proposal changes coverage.
 - `add_finding` on the originating case titled `Detection proposal: <title>`, or
   `save_report(kind="detection", ...)` for batch reviews. standard_refs:
   `SIGMA`, `MITRE-ATTACK:<id>`, `NIST-CSF-2:DE.CM`.
+
+## Deployed AiSOC Detection Rules
+
+51 curated detection rules from AiSOC have been deployed to Wazuh and 52 saved searches to Splunk.
+When proposing new detections, check these first to avoid duplicates.
+
+### Wazuh Rules (IDs 200200-200341)
+- **aisoc_ad_rules.xml** (33 rules, IDs 200200-200271): DCSync, Golden Ticket, AS-REP Roasting, Kerberoasting,
+  Silver Ticket, Skeleton Key, Pass-the-Hash, Domain Admin group add, GPO modified, Domain trust changes,
+  sIDHistory abuse, ACL changes, Machine account creation, LSASS access, AMSI bypass, Encoded PowerShell,
+  Credential dumping tools, NTDS.dit shadow copy, Local admin creation, Scheduled task persistence,
+  Registry run key, Linux cron/passwd changes
+- **aisoc_network_rules.xml** (18 rules, IDs 200300-200341): Cobalt Strike/Sliver named pipes,
+  PowerShell download cradle, LOLBin download, Suricata critical/high, C2 signatures, DNS .onion/mining/DGA,
+  WinRM, suspicious ports, PsExec, BloodHound, AD enumeration tools, Firewall disable, RDP target
+
+### Splunk Saved Searches (aisoc_detections app, 52 searches)
+- 30 AD/Identity searches (*/5m to */30m schedule)
+- 22 Network/AI searches including AI security monitoring
+- All use correct lab indexes: win_security, win_sysmon, nids_suricata, nids_zeek, linux_audit, firewall, win_powershell
+
+### Detection gap analysis
+When creating new detections, cross-reference with the existing coverage:
+- Identity attacks: Well covered by aisoc_ad_rules
+- Network/C2: Covered by aisoc_network_rules + Suricata
+- Endpoint: Good process-create coverage, could add more Sysmon events (7/8/12/13/22)
+- Data exfil: Splunk searches cover volume-based, could add protocol-based
+- Cloud: NOT covered (on-prem lab only)
